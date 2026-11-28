@@ -9,6 +9,7 @@ import os
 import pickle
 import re
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from decimal import Decimal
 from pathlib import Path
@@ -57,10 +58,29 @@ class Votes:
 def parse_args():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--helper-table", required=True, help="SQL helper table containing image_id")
+    parser.add_argument(
+        "--target-helper",
+        default="SegmentHelper_nov2026_flipped_lms_testing",
+        help=(
+            "SQL helper table to receive candidate image IDs idempotently; "
+            "pass an empty value to disable"
+        ),
+    )
+    parser.add_argument(
+        "--target-statuses",
+        default="flipped_both,flipped_x,flipped_y",
+        help="Comma-separated audit statuses to insert into --target-helper",
+    )
     parser.add_argument("--output", required=True, help="CSV destination for non-correct records")
     parser.add_argument("--summary", help="JSON summary destination; defaults to OUTPUT + '.summary.json'")
     parser.add_argument("--checkpoint", help="JSON checkpoint; defaults to OUTPUT + '.checkpoint.json'")
     parser.add_argument("--batch-size", type=int, default=5000)
+    parser.add_argument(
+        "--threads",
+        type=int,
+        default=min(16, os.cpu_count() or 1),
+        help="Worker threads for parallel Mongo reads and landmark classification",
+    )
     parser.add_argument("--limit", type=int, default=0, help="Optional maximum number of SQL rows to process")
     parser.add_argument("--start-image-id", type=int, default=None)
     parser.add_argument("--recalc2", choices=("any", "null", "0", "1"), default="any")
@@ -209,6 +229,56 @@ def atomic_json(path, payload):
     os.replace(temp, path)
 
 
+def insert_candidate_ids(engine, table, image_ids):
+    image_ids = list(dict.fromkeys(int(image_id) for image_id in image_ids))
+    if not image_ids:
+        return 0
+
+    inserted = 0
+    select_sql = text(
+        f"SELECT image_id FROM `{table}` WHERE image_id IN :image_ids"
+    ).bindparams(bindparam("image_ids", expanding=True))
+    insert_sql = text(f"INSERT INTO `{table}` (image_id) VALUES (:image_id)")
+    with engine.begin() as connection:
+        for offset in range(0, len(image_ids), 2000):
+            chunk = image_ids[offset : offset + 2000]
+            existing = set(
+                int(image_id)
+                for image_id in connection.execute(
+                    select_sql, {"image_ids": chunk}
+                ).scalars()
+            )
+            missing = [image_id for image_id in chunk if image_id not in existing]
+            if missing:
+                connection.execute(
+                    insert_sql,
+                    [{"image_id": image_id} for image_id in missing],
+                )
+                inserted += len(missing)
+    return inserted
+
+
+def backfill_candidate_csv(engine, table, csv_path, statuses):
+    if not os.path.exists(csv_path):
+        return 0
+
+    inserted = 0
+    image_ids = []
+    with open(csv_path, newline="", encoding="utf-8") as input_handle:
+        for row in csv.DictReader(input_handle):
+            if row.get("status") not in statuses:
+                continue
+            try:
+                image_ids.append(int(row["image_id"]))
+            except (KeyError, TypeError, ValueError):
+                continue
+            if len(image_ids) >= 10000:
+                inserted += insert_candidate_ids(engine, table, image_ids)
+                image_ids = []
+    inserted += insert_candidate_ids(engine, table, image_ids)
+    return inserted
+
+
 def create_engine_from_io(io):
     if io.db.get("unix_socket"):
         url = "mysql+pymysql://{user}:{pw}@/{name}?unix_socket={socket}".format(
@@ -232,14 +302,28 @@ def create_engine_from_io(io):
     )
 
 
+def validate_target_helper(engine, table):
+    with engine.connect() as connection:
+        columns = {
+            row[0]
+            for row in connection.execute(text(f"SHOW COLUMNS FROM `{table}`"))
+        }
+    if "image_id" not in columns:
+        raise ValueError(f"Target helper '{table}' does not have an image_id column")
+
+
 def main():
     args = parse_args()
     helper = validate_table_name(args.helper_table)
+    target_helper = validate_table_name(args.target_helper) if args.target_helper else None
+    target_statuses = {
+        value.strip() for value in args.target_statuses.split(",") if value.strip()
+    }
     indices = tuple(sorted({int(value.strip()) for value in args.indices.split(",") if value.strip()}))
     if not indices:
         raise ValueError("--indices must contain at least one landmark index")
-    if args.min_votes < 1 or args.batch_size < 1 or args.limit < 0:
-        raise ValueError("batch-size and min-votes must be positive; limit cannot be negative")
+    if args.min_votes < 1 or args.batch_size < 1 or args.threads < 1 or args.limit < 0:
+        raise ValueError("batch-size, threads, and min-votes must be positive; limit cannot be negative")
 
     summary_path = args.summary or args.output + ".summary.json"
     checkpoint_path = args.checkpoint or args.output + ".checkpoint.json"
@@ -249,6 +333,8 @@ def main():
     mongo_db = mongo_client[io.dbmongo["name"]]
     raw_collection = mongo_db["encodings"]
     nlm_collection = mongo_db["body_landmarks_norm"]
+    if target_helper:
+        validate_target_helper(engine, target_helper)
 
     start_id = args.start_image_id
     checkpoint = {}
@@ -264,6 +350,17 @@ def main():
     os.makedirs(os.path.dirname(os.path.abspath(args.output)), exist_ok=True)
     counts = checkpoint.get("counts", {})
     processed = int(checkpoint.get("processed", 0))
+    target_inserted = int(checkpoint.get("target_inserted", 0))
+
+    if target_helper:
+        inserted = backfill_candidate_csv(
+            engine, target_helper, args.output, target_statuses
+        )
+        target_inserted += inserted
+        print(
+            f"backfilled {inserted} candidate image IDs into {target_helper}",
+            flush=True,
+        )
 
     recalc_match = {
         "any": lambda value: True,
@@ -298,7 +395,9 @@ def main():
             if write_header:
                 writer.writeheader()
 
-            with engine.connect() as connection:
+            with engine.connect() as connection, ThreadPoolExecutor(
+                max_workers=args.threads
+            ) as executor:
                 while not args.limit or processed < args.limit:
                     helper_rows = connection.execute(
                         helper_query,
@@ -327,28 +426,24 @@ def main():
                     ]
                     if args.limit:
                         ids = ids[: args.limit - processed]
-                    raw_by_id = {
-                        int(document["image_id"]): document.get("body_landmarks")
-                        for document in raw_collection.find(
-                            {"image_id": {"$in": ids}},
-                            {"_id": 0, "image_id": 1, "body_landmarks": 1},
-                        )
-                    }
-                    nlm_by_id = {
-                        int(document["image_id"]): document.get("nlms")
-                        for document in nlm_collection.find(
-                            {"image_id": {"$in": ids}},
-                            {"_id": 0, "image_id": 1, "nlms": 1},
-                        )
-                    }
+                    def fetch_payloads(collection, field):
+                        return {
+                            int(document["image_id"]): document.get(field)
+                            for document in collection.find(
+                                {"image_id": {"$in": ids}},
+                                {"_id": 0, "image_id": 1, field: 1},
+                            )
+                        }
 
-                    output_rows = []
-                    for image_id in ids:
-                        raw_payload = raw_by_id.get(image_id)
-                        nlm_payload = nlm_by_id.get(image_id)
+                    raw_future = executor.submit(fetch_payloads, raw_collection, "body_landmarks")
+                    nlm_future = executor.submit(fetch_payloads, nlm_collection, "nlms")
+                    raw_by_id = raw_future.result()
+                    nlm_by_id = nlm_future.result()
+
+                    def audit_image(image_id):
                         initial_status, x_votes, y_votes = classify_nlms(
-                            raw_payload,
-                            nlm_payload,
+                            raw_by_id.get(image_id),
+                            nlm_by_id.get(image_id),
                             indices,
                             args.min_visibility,
                             args.raw_sign_epsilon,
@@ -361,6 +456,12 @@ def main():
                             args.min_votes,
                             args.min_confidence,
                         )
+                        return image_id, status, x_votes, y_votes
+
+                    audit_results = executor.map(audit_image, ids, chunksize=100)
+
+                    output_rows = []
+                    for image_id, status, x_votes, y_votes in audit_results:
                         counts[status] = int(counts.get(status, 0)) + 1
                         processed += 1
 
@@ -384,6 +485,15 @@ def main():
 
                     writer.writerows(output_rows)
                     output_handle.flush()
+                    if target_helper:
+                        target_ids = [
+                            row["image_id"]
+                            for row in output_rows
+                            if row["status"] in target_statuses
+                        ]
+                        target_inserted += insert_candidate_ids(
+                            engine, target_helper, target_ids
+                        )
                     checkpoint = {
                         "helper_table": helper,
                         "last_image_id": start_id,
@@ -392,6 +502,9 @@ def main():
                         "indices": list(indices),
                         "min_votes": args.min_votes,
                         "min_confidence": args.min_confidence,
+                        "target_helper": target_helper,
+                        "target_statuses": sorted(target_statuses),
+                        "target_inserted": target_inserted,
                     }
                     atomic_json(checkpoint_path, checkpoint)
                     print(
@@ -406,6 +519,7 @@ def main():
     summary = dict(checkpoint)
     summary["output"] = os.path.abspath(args.output)
     summary["review_rows"] = sum(value for key, value in counts.items() if key != "correct")
+    summary["target_inserted"] = target_inserted
     summary["correct_pct"] = (
         100.0 * int(counts.get("correct", 0)) / processed if processed else 0.0
     )
