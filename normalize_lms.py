@@ -41,7 +41,7 @@ IS_SSD = False
 SSD_PATH = "/Volumes/OWC5/segment_images_newbig"
 
 ### this code is set up you can only REPROCESS_HANDS OR USE_OBJ in one run ###
-USE_OBJ = True # do objet detections?
+USE_OBJ = False # do objet detections?
 HANDS_OR_BODY = "body" # "body" or "hands"
 
 if USE_OBJ: 
@@ -114,7 +114,7 @@ if class_token:
 else: 
     # overrides THIS_CLASS_ID
     # SegmentHelper_name = 'SegmentHelper_TheGym'
-    SegmentHelper_name = "SegmentBig_isface"
+    SegmentHelper_name = "SegmentHelper_nov2026_flipped_lms_testing"
     # SegmentFolder = SSD_PATH
     SegmentFolder = None
     # SegmentHelper_name = 'SegmentHelper_T11_Oct20_COCO_Custom'
@@ -843,7 +843,7 @@ def calc_nlm(image_id_to_shape, batch_updates):
                 'mongo_body_landmarks_norm': 1
             }
             if REPROCESSED_BODY:
-                body_update['mongo_body_landmarks_norm_recalc'] = recalc_flag
+                body_update['mongo_body_landmarks_norm_recalc2'] = recalc_flag
 
             # Collect updates for batching
             batch_updates['Encodings'].append(body_update)
@@ -1016,8 +1016,8 @@ elif not SKIP_BODY and IS_SEGMENT_BIG == False:
     if not REPROCESSED_BODY:
         distinct_image_ids_query = distinct_image_ids_query.filter(Encodings.mongo_body_landmarks_norm.is_(None))
     else:
-        # skip the ones with a mongo_body_landmarks_norm_recalc value
-        distinct_image_ids_query = distinct_image_ids_query.filter(Encodings.mongo_body_landmarks_norm_recalc.is_(None))
+        # skip the ones with a mongo_body_landmarks_norm_recalc2 value
+        distinct_image_ids_query = distinct_image_ids_query.filter(Encodings.mongo_body_landmarks_norm_recalc2.is_(None))
     
     if DETECTIONS_ONLY: 
         print("DETECTIONS_ONLY: limiting BODY query to images with Detections")
@@ -1096,6 +1096,9 @@ if VERBOSE:
 
 io.print_sqlalchemy_query(engine,distinct_image_ids_query)
 results = session.execute(distinct_image_ids_query).fetchall()
+if results is None or len(results) == 0:
+    print("no results found for query, exiting")
+    sys.exit(0)
 print(f"query executed, results length: {len(results)}, starting at {results[0]} going to {results[-1]}")
 # make a dictionary of image_id to shape
 for result in results:

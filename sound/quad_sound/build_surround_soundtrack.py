@@ -20,7 +20,7 @@ from pick import pick
 # go get IO class from parent folder
 # caution: path[0] is reserved for script path (or '' in REPL)
 import sys
-if sys.platform == "darwin": sys.path.insert(1, '/Users/michaelmandiberg/Documents/GitHub/facemap/')
+if sys.platform == "darwin": sys.path.insert(1, '/Users/michaelmandiberg/Documents/GitHub/takingstock/')
 elif sys.platform == "win32": sys.path.insert(1, 'C:/Users/jhash/Documents/GitHub/facemap2/')
 
 if os.path.exists('/Users/tenchc/Documents/GitHub/takingstock/'):
@@ -37,20 +37,21 @@ INPUT = io.ROOTSSD # folder that holds SOUND_FOLDER and audiopduction folders
 
 ######Tench's folders###########
 # INPUT = "/Volumes/LaCie/tts_sport"
-INPUT = "/Volumes/OWC5/tts_office"
+INPUT = "/Volumes/OWC4/tts_office"
 # INPUT = "/Volumes/OWC5/tts_office"
 #################################
 
 TOPIC = 0  # non-batch only: which metas_{TOPIC}.csv to mix
 # KEYS lists to union in search_for_keys (both batch and non-batch).
-KEY_TOPICS = [0, 3, 15, 45]
+# KEY_TOPICS = [0, 3, 15, 45] # The Gym
+KEY_TOPICS = [11, 37] # The Office
 
 # --- Batch mode config ---
 BATCH_MODE = True          # set True to process cluster folders under BATCH_FOLDER_NAME
 # Parent folder (under INPUT, or absolute) whose subfolders each contain metas.csv.
 # Example layout:
-# BATCH_FOLDER_NAME = "/Volumes/LaCie/tts_sport/test"
-BATCH_FOLDER_NAME = "/Users/tabi/Desktop/mandiberg/stub_data/audio_stub_set/output_folders"
+BATCH_FOLDER_NAME = "/Volumes/LaCie/output_folder/_ARMS_Thoma_Nov26rerun_flipcrop"
+# BATCH_FOLDER_NAME = "/Users/tabi/Desktop/mandiberg/stub_data/audio_stub_set/output_folders"
 
 # Optional subset: folder names under BATCH_FOLDER_NAME, or absolute cluster paths.
 # Empty list = every subfolder that contains metas.csv.
@@ -59,10 +60,9 @@ BATCH_CLUSTERS = [
     # "clustercc8_p1_t0_om1_1788402205.695117",
 ]
 
+# INPUT already points to /Volumes/OWC4/tts_office, so audio is rooted there.
 SOUND_FOLDER = "."
-# SOUND_FOLDER = "."
 # SOUND_FOLDER = "37_metas_hold_for_now"
-SOUND_FOLDER = "tts_office"
 
 # Sampling rate for the mixdown
 sample_rate = None
@@ -939,7 +939,7 @@ class SurroundMixer:
         else:
             self.csv_file = os.path.basename(csv_path)
         self.offset = self.OFFSET_DICT.get(self.topic, 0.0743)
-
+        # print(f"[Topic {self.topic}] CSV: {csv_path}  OFFSET: {self.offset}  OUTPUT: {self.output_mode}")
         # reset stateful globals so each topic starts clean
         self.loud_counter = []
         self.channel_counter = 0
