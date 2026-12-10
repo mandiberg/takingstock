@@ -1,7 +1,8 @@
 """Surround soundtrack mixer.
 
 At startup, pick quad or stereo.
-Quad places each clip on 2, 3, or 4 speakers (FL FR BL BR).
+Quad places quiet clips at random, center-biased positions inside the speaker square;
+mid and loud clips use three and four speakers respectively (FL FR BL BR).
 Stereo places the same quiet / mid / loud tiers in L/R, so a two-speaker
 quad pair is not folded into a hard pan.
 """
@@ -327,6 +328,9 @@ class SurroundMixer:
     QUIET = .5
     QUIET_VOL_MIN = .02
     QUIET_VOL_MAX = .08
+    QUAD_QUIET_INTERIOR = True  # False restores random adjacent-speaker pairs
+    QUAD_QUIET_GAIN = 1.35  # 1.0 disables the quad-only boost; 1.2 is about +1.6 dB
+    QUAD_LOUD_LOSS = 0.8  # 1.0 disables the quad-only loss; 0.8 is about -1.9 dB
     QUIET_PAD_FADE_IN = 3.0  # seconds to crossfade the tail pad into existing quiet
     QUIET_PAD_FADEOUT = 15   # per-clip fadeout, same default as scale_volume
     LOUD_ALOWED = 2
@@ -482,14 +486,23 @@ class SurroundMixer:
         if self.output_mode == "stereo":
             return self.stereo_gains(tier)
         gains = np.zeros(self.n_channels)
-        start = np.random.randint(0, 4)
         if tier == "quiet":
+            if self.QUAD_QUIET_INTERIOR:
+                right, back = np.random.beta(3.0, 3.0, size=2)
+                return np.array([
+                    (1.0 - right) * (1.0 - back),
+                    right * (1.0 - back),
+                    (1.0 - right) * back,
+                    right * back,
+                ]), None
+            start = np.random.randint(0, 4)
             idxs = [self.CYCLE[start], self.CYCLE[(start + 1) % 4]]
             weights = random_normalized_weights(len(idxs))
             for idx, weight in zip(idxs, weights):
                 gains[idx] = weight
             return gains, None
 
+        start = np.random.randint(0, 4)
         if tier == "mid":
             anchor = self.CYCLE[start]
             others = [self.CYCLE[(start - 1) % 4], self.CYCLE[(start + 1) % 4]]
@@ -554,6 +567,9 @@ class SurroundMixer:
             return "loud"
         return "mid"
 
+    def quiet_volume(self, volume):
+        return volume * self.QUAD_QUIET_GAIN if self.output_mode == "quad" else volume
+
     def scale_volume(self, row, cycler, audio_data, sample_rate):
         def is_bark_loud(row):
             # image_id = float(row['topic_fit'])  # Using topic_fit as the volume level 
@@ -575,7 +591,9 @@ class SurroundMixer:
 
         if volume_fit < self.QUIET:
             # vol = scale_volume_exp(volume_fit, 3)
-            vol = scale_volume_linear(volume_fit, self.QUIET_VOL_MIN, self.QUIET_VOL_MAX)*cycler[0]
+            vol = self.quiet_volume(
+                scale_volume_linear(volume_fit, self.QUIET_VOL_MIN, self.QUIET_VOL_MAX)*cycler[0]
+            )
             # vol = .001
         elif len(key_index)>0:
             # if keys are found, set the volume and fade in out based on the keys found
@@ -625,8 +643,8 @@ class SurroundMixer:
                                fade_in=None):
         """Overlapping quiet bed from start_time to total_duration on the OFFSET grid.
 
-        Matches the main mixer: a new clip every OFFSET seconds, quiet-tier volume
-        and two-adjacent-speaker placement. Starts *fade_in* seconds before
+        Places a new clip every OFFSET seconds using quiet-tier spatial gains.
+        Starts *fade_in* seconds before
         start_time so the pad crossfades as the original quiet layer dies out.
         The file pool is shuffled on every pass so the tail is not a literal repeat.
         """
@@ -662,7 +680,7 @@ class SurroundMixer:
                 np.random.shuffle(order)
                 order_pos = 0
 
-            clip_vol = np.random.uniform(self.QUIET_VOL_MIN, self.QUIET_VOL_MAX)
+            clip_vol = self.quiet_volume(np.random.uniform(self.QUIET_VOL_MIN, self.QUIET_VOL_MAX))
             mono = _fadeout_mono(clip * clip_vol, self.QUIET_PAD_FADEOUT)
             gains, _anchor = self.spatial_gains("quiet")
             audio = apply_quad_gains(mono, gains)
@@ -827,6 +845,8 @@ class SurroundMixer:
             if fadein>0:apply_fadein(audio_data_adjusted, sample_rate, fadein)
             ####################
             tier = self.spatial_tier(row)
+            if self.output_mode == "quad" and tier == "loud":
+                audio_data_adjusted *= self.QUAD_LOUD_LOSS
             gains, anchor_info = self.spatial_gains(tier)
             audio_data_adjusted = apply_quad_gains(audio_data_adjusted, gains)
             if anchor_info is not None:
