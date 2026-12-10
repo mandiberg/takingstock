@@ -20,7 +20,7 @@ from pick import pick
 # go get IO class from parent folder
 # caution: path[0] is reserved for script path (or '' in REPL)
 import sys
-if sys.platform == "darwin": sys.path.insert(1, '/Users/michaelmandiberg/Documents/GitHub/takingstock/')
+if sys.platform == "darwin": sys.path.insert(1, '/Users/michaelmandiberg/Documents/GitHub/facemap/')
 elif sys.platform == "win32": sys.path.insert(1, 'C:/Users/jhash/Documents/GitHub/facemap2/')
 
 if os.path.exists('/Users/tenchc/Documents/GitHub/takingstock/'):
@@ -38,7 +38,7 @@ INPUT = io.ROOTSSD # folder that holds SOUND_FOLDER and audiopduction folders
 ######Tench's folders###########
 # INPUT = "/Volumes/LaCie/tts_sport"
 INPUT = "/Volumes/OWC4/tts_office"
-# INPUT = "/Volumes/OWC5/tts_office"
+INPUT = "/Users/michaelmandiberg/Documents/projects-active/facemap_production/stub_audio_final_testing/tts_office"
 #################################
 
 TOPIC = 0  # non-batch only: which metas_{TOPIC}.csv to mix
@@ -51,7 +51,7 @@ BATCH_MODE = True          # set True to process cluster folders under BATCH_FOL
 # Parent folder (under INPUT, or absolute) whose subfolders each contain metas.csv.
 # Example layout:
 BATCH_FOLDER_NAME = "/Volumes/LaCie/output_folder/_ARMS_Thoma_Nov26rerun_flipcrop"
-# BATCH_FOLDER_NAME = "/Users/tabi/Desktop/mandiberg/stub_data/audio_stub_set/output_folders"
+BATCH_FOLDER_NAME = "/Users/michaelmandiberg/Documents/projects-active/facemap_production/stub_audio_final_testing/output_folders"
 
 # Optional subset: folder names under BATCH_FOLDER_NAME, or absolute cluster paths.
 # Empty list = every subfolder that contains metas.csv.
@@ -1174,34 +1174,29 @@ def apply_quad_gains(mono, gains):
     return np.column_stack([mono * g for g in gains])
 
 def tag_quad_wav(path):
-    """Stamp WAV channel_layout=quad without rematrixing.
-
-    ffmpeg's default guess for an untagged 4-channel file is 4.0 (FL FR FC BC).
-    If we only set the *output* layout to quad, ffmpeg remixes ch2 (our BL)
-    into the front as center, which makes FL/FR dominate. Declaring the input
-    as quad already keeps sample order FL FR BL BR and only writes the tag.
-    """
+    """Set the quad layout while preserving the FL FR BL BR sample order."""
     ffmpeg = shutil.which("ffmpeg")
     if not ffmpeg:
-        print("ffmpeg not found — wrote 4-channel WAV without a quad channel_layout tag")
-        return
+        raise FileNotFoundError(f"ffmpeg not found; quad layout was not set on {path}")
     tmp = path + ".quadtmp.wav"
     try:
         subprocess.run(
             [
                 ffmpeg, "-y",
-                "-channel_layout", "quad",
                 "-i", path,
-                "-c", "copy",
+                "-af", "channelmap=channel_layout=quad",
+                "-c:a", "pcm_s16le",
                 tmp,
             ],
             check=True,
             capture_output=True,
+            text=True,
         )
         os.replace(tmp, path)
         print(f"Tagged quad channel_layout: {path}")
-    except Exception as e:
-        print(f"ffmpeg quad tag skipped: {e}")
+    except subprocess.CalledProcessError as e:
+        raise RuntimeError(f"Failed to set quad layout on {path}: {e.stderr}") from e
+    finally:
         if os.path.exists(tmp):
             os.remove(tmp)
 
