@@ -52,7 +52,6 @@ METAS_AUDIO_CSV = os.path.join(_HERE, "metas_audio.csv")
 
 TOPIC_FIT_FIELD = "topic_fit"
 TOPIC_FIT_MIN   = 0.0
-TOPIC_FIT_MIN   = 0.5
 TOPIC_FIT_MAX   = 0.7
 
 MAX_PROCESSED = 0  # 0 = no limit
@@ -289,19 +288,11 @@ class CoquiVITS:
 
         # outputs["model_outputs"] shape: (batch, 1, T)
         wavs = outputs["model_outputs"]
-        y_mask = outputs.get("y_mask")  # (batch, 1, T_mel) — present in VITS; None otherwise
-        hop = getattr(self._tts.synthesizer.tts_model.config, "hop_length", 256)
-
-        if y_mask is None:
-            print("  [trim] y_mask not in outputs — no trim applied. Keys:", list(outputs.keys()))
 
         written: list[str] = []
-        for i, (wav_t, path) in enumerate(zip(wavs, out_paths)):
+        for wav_t, path in zip(wavs, out_paths):
             os.makedirs(os.path.dirname(os.path.abspath(path)) or ".", exist_ok=True)
             wav_np = wav_t.squeeze().cpu().float().numpy()
-            if y_mask is not None:
-                valid_samples = int(y_mask[i].sum().item()) * hop
-                wav_np = wav_np[:valid_samples]
             scipy.io.wavfile.write(path, rate=self.sample_rate, data=wav_np)
             written.append(path)
         return written
@@ -396,10 +387,6 @@ def _build_argparser() -> argparse.ArgumentParser:
             "Reduce if you get CUDA OOM on long descriptions."
         ),
     )
-    p.add_argument(
-        "--max-processed", type=int, default=0,
-        help="Stop after N successful outputs (default: 0 = no limit). Useful for test runs.",
-    )
     return p
 
 
@@ -426,8 +413,6 @@ def main() -> None:
     pct = (total_in_topic_fit / total_rows * 100.0) if total_rows else 0.0
     print(f"  total_rows={total_rows}  "
           f"in_topic_fit={total_in_topic_fit} ({pct:.1f}%)")
-
-    max_processed = args.max_processed or MAX_PROCESSED
 
     start_time = time.time()
     tts = CoquiVITS.load(device=args.device)
@@ -522,7 +507,7 @@ def main() -> None:
                 flush()
                 _log_progress()
 
-            if max_processed and successes >= max_processed:
+            if MAX_PROCESSED and successes >= MAX_PROCESSED:
                 done = True
                 break
 
