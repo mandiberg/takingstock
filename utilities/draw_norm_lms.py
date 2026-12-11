@@ -13,19 +13,19 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import NullPool
 
 import sys
-sys.path.insert(1, '/Users/michael.mandiberg/Documents/GitHub/takingstock/')
+sys.path.insert(1, '/Users/michaelmandiberg/Documents/GitHub/takingstock/')
 from my_declarative_base import Encodings, Base, Detections, Images
 from mp_db_io import DataIO
 from mp_sort_pose import SortPose
 
-IS_SSD = False
+IS_SSD = True
 VERBOSE = True
 LIMIT = 10000
-SegmentHelper_name = "SegmentHelper_mar2026_hand_body_lms_testing"
+SegmentHelper_name = "SegmentHelper_nov2026_flipped_lms_testing"
 
 io = DataIO(IS_SSD)
 db = io.db
-IMPORT_DIR = "/Users/michael.mandiberg/Documents/projects-active/facemap_production/debug_bodies"
+IMPORT_DIR = "/Volumes/LaCie/segment_images"
 EXPORT_DIR = os.path.join(os.path.dirname(IMPORT_DIR), "draw_norm_lms")  # Directory to save BSON files
 print(f"Export directory: {EXPORT_DIR}")
 
@@ -90,11 +90,14 @@ def query_mysql():
         INNER JOIN Encodings e ON s.image_id = e.image_id
         INNER JOIN {SegmentHelper_name} sh ON s.image_id = sh.image_id
         WHERE e.is_dupe_of IS NULL
-        AND e.mongo_hand_landmarks_norm = 1
-        AND e.mongo_body_landmarks_norm = 1
+        -- AND e.mongo_hand_landmarks_norm = 1
+        -- AND e.mongo_body_landmarks_norm = 1
+        AND (e.mongo_hand_landmarks_norm = 1 OR e.mongo_body_landmarks_norm = 1)
+
         ORDER BY s.image_id
         LIMIT {LIMIT}
     """)
+    print(f"query: {query}")
     result = session.execute(query)
     return result.fetchall()
 

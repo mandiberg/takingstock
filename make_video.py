@@ -86,7 +86,7 @@ MAKE_CACHE_MODE = False # only make cache folders, skips dedupe and is_face test
 MODE1_ENABLE_DB_DEDUPE = True # False skips dedupe during crunch time drafts  
 SKIP_PAIRCHECK = True # True for draft mode, False does paircheck, and caches them << I don't understand, but if USE_PAINTED = True, it fails pair_check unless this is True
 START_CLUSTER = 0
-PARALLEL_WORKERS = 10  # set > 1 to parallelize per-CSV work in MODE 0 and MODE 1
+PARALLEL_WORKERS = 20  # set > 1 to parallelize per-CSV work in MODE 0 and MODE 1
 VERBOSE = True
 
 start = time.time()
@@ -125,10 +125,10 @@ CSV_FOLDER = os.path.join(io.ROOTSSD, "make_video_CSVs") # default, overridden b
 # CSV_FOLDER = "/Users/michael.mandiberg/Documents/projects-active/facemap_production/make_video_CSVs/obj_bbox_fusion128_test220K"
 CSV_MAIN_FOLDER = "/Users/michaelmandiberg/Documents/projects-active/facemap_production/make_video_CSVs/"
 # CSV_MAIN_FOLDER = "/Volumes/LaCie"
-CSV_RUN_FOLDER = "SegmentHelper_TheOffice/_ARMS_Thoma_Nov5"
-### >>> go check FULL_BODY_SWITCH, INCLUDE_LEG_POSE_FEATURES, /data manifest,  multiplier, FUSION_PAIR_DICT_DETECTIONS //  this is the folder that will be made inside CSV_MAIN_FOLDER, and is also the name of the SegmentHelper that will be used for the SQL query. It is also added to the manifest file for reference.
-
-FULL_BODY_CSV_RUN_FOLDER = "SegmentHelper_TheGym/_BODY_Thoma_Nov2" # canonical full_body goes here, so I don't reuse for ARMS
+CSV_RUN_FOLDER = "SegmentHelper_TheOffice/_BODY_Thoma_Nov28"
+### >>> go check FULL_BODY_SWITCH, 1x1, /data manifest,  multiplier, FUSION_PAIR_DICT_DETECTIONS //  this is the folder that will be made inside CSV_MAIN_FOLDER, and is also the name of the SegmentHelper that will be used for the SQL query. It is also added to the manifest file for reference.
+# if full body, INCLUDE_LEG_POSE_FEATURES is overriden below and turned off
+FULL_BODY_CSV_RUN_FOLDER = "SegmentHelper_TheGym/_BODY_Thoma_Nov28" # canonical full_body goes here, so I don't reuse for ARMS (for 1x1 set to None)
 CSV_FOLDER = os.path.join(CSV_MAIN_FOLDER, CSV_RUN_FOLDER)
 FULL_BODY_CSV_FOLDER = os.path.join(CSV_MAIN_FOLDER, FULL_BODY_CSV_RUN_FOLDER)
 MAX_ROWS_PER_OUTPUT_CSV = 400 # for default policy this defines how the large clusters are split (using standard cl.knn clustering)
@@ -137,6 +137,13 @@ ENABLE_MODE0_TIMING = True
 ENABLE_MODE1_TIMING = True
 MODE0_WRITE_TYPED_INTERMEDIATE = True
 MODE0_WRITE_CSV_FALLBACK = True
+
+# MODE0 adaptive stop: compare each run against its own early-sequence median.
+MODE0_RELATIVE_DISTANCE_CUTOFF_ENABLED = True
+MODE0_RELATIVE_DISTANCE_SUSTAINED_ROWS = 3
+MODE0_RELATIVE_DISTANCE_RATIO = 2.3 # threshold for stopping early if there more than MODE0_RELATIVE_DISTANCE_SUSTAINED_ROWS greater than this cluster specific standardized deviation
+MODE0_RELATIVE_DISTANCE_BASELINE_FRACTION = 0.25 # this is the pct of the data that forms the baseline for the median distance calculation. 0.25 means the first 25% of the sequence is used to calculate the median distance, which is then multiplied by MODE0_RELATIVE_DISTANCE_RATIO to determine the cutoff for early stopping.
+MODE0_RELATIVE_DISTANCE_MIN_FRACTION = 0.70 # doesn't consider anything before this point as a potential cut off
 MODE1_USE_TYPED_INTERMEDIATE = True
 MODE1_TYPED_STRICT = False
 # Hard cap for MODE 1 assembly rows per CSV.
@@ -211,11 +218,12 @@ MULTIPOLICY = False
 
 # CONTROL LEG STUFF FOR ARMS CLUSTERS
 INCLUDE_LEG_POSE_FEATURES = True  # join LocationHandsFeet for leg-shape cluster separability testing
+                                    # turns off if full body is true
 LEG_POSE_FLOOR_PCT = 5.0             # minimum visible-leg percentage required before split test
 LEG_POSE_MIN_BUCKET_SIZE = 20        # minimum rows required on each side of the candidate valley
 LEG_POSE_MIN_GAP_RATIO = 0.35        # valley-to-peak ratio for a real split; not a literal empty-gap width
-LEG_POSE_PRESENCE_MIN_PCT = 5.0     # first-stage legless vs leg-visible split needs each side >= this % of the cluster
-LEG_POSE_PRESENCE_MIN_COUNT = 100   # first-stage legless vs leg-visible split min count for each side to split
+LEG_POSE_PRESENCE_MIN_PCT = 2.0     # first-stage legless vs leg-visible split needs each side >= this % of the cluster
+LEG_POSE_PRESENCE_MIN_COUNT = 40    # first-stage legless vs leg-visible split min count for each side to split
 LEG_POSE_ASYMMETRY_THRESHOLD = 0.15  # leg_asymmetry threshold for single- vs both-leg extended
 print("THISISTHENEWTHING")
 # overriding DB for testing
@@ -232,11 +240,12 @@ LIMIT = 1000000 # this is the limit for the SQL query, needs to be above 150
 MODE1_MAX_ROWS_PER_CLUSTER = None # if None, no cap; otherwise process at most this many rows per cluster
 MODE1_MIN_CLUSTER_ROWS = 50 # skip any cluster if there are less than this number of rows
 CROP_MULTIPLIER = 5
-CANONICAL_MULT_1x1_GRID_MODE = "1x1_vertical"  # when not None, every image uses CANONICAL_MULT_FALLBACKS[this value] as its multiplier; None disables
+CANONICAL_MULT_1x1_GRID_MODE = None #"1x1_vertical"  # when not None, every image uses CANONICAL_MULT_FALLBACKS[this value] as its multiplier; None disables
 CANONICAL_MULT_FALLBACKS = {
     "1x1_horizontal": resolve_multiplier("9x16_regular_miami"),
-    "1x1_square":     resolve_multiplier("sq_medium"),
-    "1x1_vertical":   resolve_multiplier("16x9_portrait_torso"),
+    # "1x1_square":     resolve_multiplier("sq_medium"), #destructing this
+    # "1x1_vertical":   resolve_multiplier("16x9_portrait_torso"), # use this for arms
+    "1x1_vertical":   resolve_multiplier("16x9_fullbody"), # use this for full_body
 }
 canonical_1x1_fallback_pairs = set()  # populated by _mode1_set_multiplier; written to CSV at end of run
 GRID_MODE_DIMS = {
@@ -360,10 +369,11 @@ elif CURRENT_MODE == 'heft_torso_keywords':
     DO_SMALL_CLUSTER_FUSION_BUCKET = False # if MULTIPOLICY is True, this controls whether clusters below the CLUSTER_MIN_HSV_OBJ threshold get put into a small cluster fusion bucket, or just skipped for fusion entirely. If False, they get skipped for fusion and go to the end of the sort. If True, they get put into a small cluster fusion bucket that gets sorted after the main fusion buckets, but before the non-fusion clusters.
     ONLY_USE_GOOD_IMAGES = False # only use images where Exclude.is_good = True. These are images that have been through manual sorting, but the cluster is huuuge.
     HSV_SOURCE_MODE = "background" # "background" or "object" or "both"
-    FULL_BODY = False # FULL_BODY_SWITCH
+    FULL_BODY = True # FULL_BODY_SWITCH
     if FULL_BODY: 
         matrix_family = "BodyPoses3D" 
         MULTIPLIER_PADDING = MULTIPLIER_PADDING+.5 # if body, add to the padding
+        INCLUDE_LEG_POSE_FEATURES = False # override for body to turn this off
     else: 
         matrix_family = "ArmsPoses3D"
 
@@ -482,8 +492,8 @@ elif CURRENT_MODE == 'heft_torso_keywords':
             FORCE_CANONICAL_MULT_CREATION = True # GENERATE_FUSION_PAIRS = False disables canonical creation. this turns it back on. 
             RECALCULATE_CANONICALS = True # When this is True, and FORCE_CANONICAL_MULT_CREATION is true it ignores existing canonicals and recalcs and overwrites them
             USE_BIIIIIG_FULL_BODY_MULTIPLIER = False # this is an override to force consistent very large expansions for making prints. it conflicts with FORCE_CANONICAL_MULT_CREATION
-            BIIIIIG_FULL_BODY_MULTIPLIER = [8, 11, 14, 11] # for mural prints
-            # BIIIIIG_FULL_BODY_MULTIPLIER = [4, 6, 12, 6] # for life-sized prints
+            # BIIIIIG_FULL_BODY_MULTIPLIER = [8, 11, 14, 11] # for mural prints
+            BIIIIIG_FULL_BODY_MULTIPLIER = [4, 6, 12, 6] # for life-sized prints
 
             # # temp hack for T45 Nature
             # USE_POSE_CROP_DICT = True # override canonical multipliers for production
@@ -1303,6 +1313,7 @@ if not (io.IS_TENCH or io.IS_MICHELLE):
         c_id = Column(Integer)
         p_id = Column(Integer)
         looping_only = Column(Boolean)
+        is_good = Column(Boolean)
 
     # not currently in use
     if IS_HAND_POSE_FUSION and CLUSTER2:
@@ -1896,17 +1907,78 @@ def expand_vector_column(df, vector_col="face_encodings68", prefix="enc", expect
         )
     return vector_df
 
-def get_closest_knn_or_break(df_enc, df_sorted):
+def apply_mode0_relative_distance_cutoff(
+    df_sorted,
+    df_enc,
+    output_cols,
+    initial_candidate_count,
+):
+    """Trim a MODE0 sequence once distance remains above its run-relative baseline."""
+    if not MODE0_RELATIVE_DISTANCE_CUTOFF_ENABLED or df_sorted.empty:
+        return df_sorted, False, None
+    if output_cols is None or output_cols not in df_sorted.columns:
+        return df_sorted, False, None
+
+    total_count = int(initial_candidate_count)
+    if total_count < 10:
+        return df_sorted, False, None
+
+    baseline_count = max(
+        10,
+        min(100, int(math.ceil(total_count * MODE0_RELATIVE_DISTANCE_BASELINE_FRACTION))),
+    )
+    if len(df_sorted.index) < baseline_count + MODE0_RELATIVE_DISTANCE_SUSTAINED_ROWS:
+        return df_sorted, False, None
+
+    distances = pd.to_numeric(df_sorted[output_cols], errors="coerce")
+    baseline = distances.iloc[:baseline_count].dropna()
+    if len(baseline.index) < max(5, baseline_count // 2):
+        return df_sorted, False, None
+
+    baseline_median = float(baseline.median())
+    if not math.isfinite(baseline_median) or baseline_median <= 0:
+        return df_sorted, False, None
+
+    search_start = max(
+        baseline_count,
+        int(math.ceil(total_count * MODE0_RELATIVE_DISTANCE_MIN_FRACTION)),
+    )
+    cutoff_index = None
+    for start in range(search_start, len(df_sorted.index) - MODE0_RELATIVE_DISTANCE_SUSTAINED_ROWS + 1):
+        sustained = distances.iloc[start:start + MODE0_RELATIVE_DISTANCE_SUSTAINED_ROWS]
+        if sustained.notna().all() and bool((sustained / baseline_median >= MODE0_RELATIVE_DISTANCE_RATIO).all()):
+            cutoff_index = start
+            break
+
+    if cutoff_index is None:
+        return df_sorted, False, baseline_median
+
+    print(
+        "[MODE0 RELATIVE CUTOFF] "
+        f"trimmed at row {cutoff_index}/{total_count}; "
+        f"baseline_median={baseline_median:.4f}; "
+        f"ratio={MODE0_RELATIVE_DISTANCE_RATIO:.2f}; "
+        f"sustained_rows={MODE0_RELATIVE_DISTANCE_SUSTAINED_ROWS}"
+    )
+    return df_sorted.iloc[:cutoff_index].reset_index(drop=True), True, baseline_median
+
+
+def get_closest_knn_or_break(df_enc, df_sorted, initial_candidate_count):
     # send in both dfs, and return same dfs with 1+ rows sorted
     print(" -- BEFORE sort_by_face_dist_NN _ for loop df_enc is", df_enc)
     print(" BEFORE, df cols are", df_enc.columns.tolist())
     is_break = False
+    termination_reason = None
     df_enc, df_sorted, output_cols = sort.get_closest_df_NN(df_enc, df_sorted)
 
     print(" -- AFTER sort_by_face_dist_NN _ for loop df_enc is", len(df_enc))
     print(" -- AFTER sort_by_face_dist_NN _ for loop df_sorted is", len(df_sorted))
     print(" AFTER, df_enc cols are", df_enc.columns.tolist())
     print(" AFTER, df_sorted cols are", df_sorted.columns.tolist())
+
+    # Relative cutoff is intentionally not evaluated during iterative sorting.
+    # It is applied once the complete sequence has been produced so threshold
+    # analysis cannot interact with the active KNN candidate set.
 
     # # test to see if body_landmarks for row with image_id = 5251199 still is the same as test_lms
     # retest_row = df_enc.loc[df_enc['image_id'] == 10498233]
@@ -1923,10 +1995,16 @@ def get_closest_knn_or_break(df_enc, df_sorted):
         df_sorted = df_sorted.head(sort.CUTOFF)
         print("one shot, breaking out", df_sorted)
         is_break = True
+        termination_reason = "one_shot_cutoff"
     # commenting out SHOT_CLOCK for now, Sept 28
     # elif dist > sort.MAXD and sort.SHOT_CLOCK != 0:
     elif df_enc.empty:
-        is_break = True            
+        is_break = True
+        termination_reason = (
+            "completed"
+            if len(df_sorted.index) >= initial_candidate_count
+            else "candidates_exhausted_before_completion"
+        )
     else:
         print("df_sorted.iloc[-1], " , df_sorted.iloc[-1])
         dist = df_sorted.iloc[-1][output_cols]
@@ -1934,11 +2012,13 @@ def get_closest_knn_or_break(df_enc, df_sorted):
         if dist > sort.MAXD or df_enc.empty:
             print("should breakout, dist is", dist)
             is_break = True
-    return df_enc, df_sorted, is_break, output_cols
+            termination_reason = "absolute_max_distance"
+    return df_enc, df_sorted, is_break, output_cols, termination_reason
 
 
 def sort_by_face_dist_NN(df_enc):
     sort_stage_start = time.perf_counter()
+    initial_candidate_count = int(len(df_enc.index))
     
     # start here
     # create emtpy df_sorted with the same columns as df_enc
@@ -1961,14 +2041,14 @@ def sort_by_face_dist_NN(df_enc):
     if CHOP_FIRST or CHOP_ITTER_TSP_SORT:
         sort.ONE_SHOT = True # force it to chop
         chop_start = time.perf_counter()
-        df_enc = sort_and_chop(df_enc)
+        df_enc = sort_and_chop(df_enc, initial_candidate_count)
         record_mode0_timing("chop_first", time.perf_counter() - chop_start)
     
     if CHOP_ITTER_TSP_SORT or not TSP_SORT:
         sort.ONE_SHOT = False # force it to do full itters
         print("CHOP_ITTER_TSP_SORT is true or not TSP_SORT, so doing itter_sort")
         itter_start = time.perf_counter()
-        df_enc = itter_sort(df_enc, itters)
+        df_enc = itter_sort(df_enc, itters, initial_candidate_count)
         record_mode0_timing("itter_sort", time.perf_counter() - itter_start)
     
     if CHOP_ITTER_TSP_SORT or TSP_SORT:
@@ -2005,33 +2085,66 @@ def sort_by_face_dist_NN(df_enc):
         last_file = this_start
         print("last_file is this_start",last_file)
     sort.counter_dict["start_img_name"] = last_file
+    termination_reason = df_enc.attrs.get("mode0_termination_reason", "completed")
+    df_enc, relative_cutoff_reached, baseline_median = apply_mode0_relative_distance_cutoff(
+        df_enc,
+        pd.DataFrame(),
+        "dist" if "dist" in df_enc.columns else None,
+        initial_candidate_count,
+    )
+    if relative_cutoff_reached:
+        termination_reason = "relative_distance_cutoff"
+    retained_fraction = len(df_enc.index) / initial_candidate_count if initial_candidate_count else 0.0
+    df_enc.attrs["mode0_initial_candidate_count"] = initial_candidate_count
+    df_enc.attrs["mode0_retained_count"] = int(len(df_enc.index))
+    df_enc.attrs["mode0_retained_fraction"] = retained_fraction
+    df_enc.attrs["mode0_termination_reason"] = termination_reason
+    print(
+        "[MODE0 SEQUENCE RESULT] "
+        f"reason={termination_reason}; initial={initial_candidate_count}; "
+        f"retained={len(df_enc.index)}; retained_fraction={retained_fraction:.1%}; "
+        f"baseline_median={baseline_median}"
+    )
 
     return df_enc
 
-def itter_sort(df_enc, itters):
+def itter_sort(df_enc, itters, initial_candidate_count):
     df_sorted = pd.DataFrame(columns = df_enc.columns)
+    output_cols = None
+    termination_reason = "iteration_cap"
     for i in range(itters):
         print("sort_by_face_dist_NN _ for loop itters i is", i)
                 ## Find closest
         try:
-            df_enc, df_sorted, is_break, output_cols = get_closest_knn_or_break(df_enc, df_sorted)
-            if len(df_sorted) >= itters: is_break = True
+            df_enc, df_sorted, is_break, output_cols, stop_reason = get_closest_knn_or_break(
+                df_enc,
+                df_sorted,
+                initial_candidate_count,
+            )
+            if stop_reason:
+                termination_reason = stop_reason
+            if len(df_sorted) >= itters:
+                is_break = True
+                termination_reason = "iteration_cap"
             print(f"break for itters {i} is {is_break} because len(df_sorted) is {len(df_sorted)} and itters is {itters}")
             if is_break: break
         except Exception as e:
             print("exception on going to get closest")
             print(str(e))
             traceback.print_exc()
+            termination_reason = "sort_exception"
             # rename the distance column to dist -- there is no dist for TSP
     # Drop any pre-existing 'dist' column so that the rename below never creates duplicates.
     # This can happen when df_enc was produced by a prior sort pass (e.g. one_shot_sort_dataframe
     # on an oversized partition subset), which already carries a 'dist' column.
-    if 'dist' in df_sorted.columns and output_cols != 'dist':
+    if 'dist' in df_sorted.columns and output_cols and output_cols != 'dist':
         df_sorted = df_sorted.drop(columns=['dist'])
-    df_sorted.rename(columns={output_cols: 'dist'}, inplace=True)
+    if output_cols:
+        df_sorted.rename(columns={output_cols: 'dist'}, inplace=True)
+    df_sorted.attrs["mode0_termination_reason"] = termination_reason
     return df_sorted
 
-def sort_and_chop(df_enc):
+def sort_and_chop(df_enc, initial_candidate_count):
     sort_and_chop_cutoff = sort.CUTOFF
     df_sorted = pd.DataFrame(columns = df_enc.columns)
     # print(f"CHOP_FIRST is true with sort.counter_dict['start_img_name'], {sort.counter_dict['start_img_name']}")
@@ -2039,8 +2152,13 @@ def sort_and_chop(df_enc):
         sort.counter_dict["start_img_name"] = start_img_name
     print(f"CHOP_FIRST is true at {sort_and_chop_cutoff} to yield {sort.CUTOFF} - sort.counter_dict['start_img_name'], {sort.counter_dict['start_img_name']}")
 
-    df_enc, df_sorted, is_break, output_cols = get_closest_knn_or_break(df_enc, df_sorted)
+    df_enc, df_sorted, is_break, output_cols, stop_reason = get_closest_knn_or_break(
+        df_enc,
+        df_sorted,
+        initial_candidate_count,
+    )
     df_sorted = df_sorted.head(sort_and_chop_cutoff)
+    df_sorted.attrs["mode0_termination_reason"] = stop_reason or "one_shot_cutoff"
     print("AFTER CHOP_FIRST df_enc is", len(df_enc))
     print("AFTER CHOP_FIRST df_sorted is", len(df_sorted))
     return df_sorted
@@ -2514,7 +2632,7 @@ def generate_cropped_image(img, context):
             if cropped_image is None:
                 return None, "failed"
             if FULL_BODY or AUTO_EDGE_CROP:
-                print('running AUTO_EDGE_CROP')
+                print(f'[generate_cropped_image] use_pure_geometry: running AUTO_EDGE_CROP because FULL_BODY {FULL_BODY} or AUTO_EDGE_CROP {AUTO_EDGE_CROP} is True')
                 cropped_image = sort.auto_edge_crop_from_geometry(
                     bbox,
                     cropped_image,
@@ -2544,7 +2662,7 @@ def generate_cropped_image(img, context):
         if cropped_image is None:
             return None, "failed"
         if FULL_BODY or AUTO_EDGE_CROP:
-            print('running AUTO_EDGE_CROP')
+            print(f'[generate_cropped_image] if sort.EXPAND: running AUTO_EDGE_CROP because FULL_BODY {FULL_BODY} or AUTO_EDGE_CROP {AUTO_EDGE_CROP} is True')
             cropped_image = sort.auto_edge_crop(bbox, cropped_image, resize)
         else:
             # crop the expanded image back down based on incremental dimensions
@@ -3903,6 +4021,16 @@ def write_sorted_artifacts(df_sorted, csv_folder, file_prefix, segment_count):
             "file_prefix": file_prefix,
             "segment_count": int(segment_count),
             "row_count": int(len(df_sorted)),
+            "mode0_initial_candidate_count": int(df_sorted.attrs.get("mode0_initial_candidate_count", segment_count)),
+            "mode0_retained_fraction": float(df_sorted.attrs.get("mode0_retained_fraction", len(df_sorted) / segment_count if segment_count else 0.0)),
+            "mode0_termination_reason": df_sorted.attrs.get("mode0_termination_reason", "unknown"),
+            "mode0_relative_cutoff_settings": {
+                "enabled": MODE0_RELATIVE_DISTANCE_CUTOFF_ENABLED,
+                "ratio": MODE0_RELATIVE_DISTANCE_RATIO,
+                "baseline_fraction": MODE0_RELATIVE_DISTANCE_BASELINE_FRACTION,
+                "minimum_fraction": MODE0_RELATIVE_DISTANCE_MIN_FRACTION,
+                "sustained_rows": MODE0_RELATIVE_DISTANCE_SUSTAINED_ROWS,
+            },
             "mode": MODE,
             "sort_type": getattr(sort, "SORT_TYPE", None),
             "paths": {
@@ -6071,6 +6199,13 @@ def main():
         )
         return partition_groups
 
+    def leg_variant_for_subset(subset_df):
+        """Leg multiplier variant for a subset that wasn't split by leg pose: 0 if mostly legless, else ceil(median leg length)."""
+        visible = pd.to_numeric(subset_df["visible_leg_count"], errors="coerce").fillna(0) > 0
+        if visible.mean() < 0.5:
+            return 0
+        return cl.derive_leg_pose_multiplier_variant("legs_visible", subset_df.loc[visible, "leg_extension_max"])
+
     def partition_segment_by_leg_pose(df_segment, leg_pose_check):
         """Split df_segment into (label, subset_df) groups using label_by_leg_pose.
 
@@ -6364,10 +6499,11 @@ def main():
                     leg_pose_check = cl.assess_leg_pose_separability(
                         df_segment,
                         floor_pct=LEG_POSE_FLOOR_PCT,
-                        min_bucket_size=LEG_POSE_PRESENCE_MIN_COUNT, # switching this from the leg pose min size to a larger is_legs one
+                        min_bucket_size=LEG_POSE_MIN_BUCKET_SIZE,
                         min_gap_ratio=LEG_POSE_MIN_GAP_RATIO,
                         cluster_label=base_file_prefix,
                         presence_min_pct=LEG_POSE_PRESENCE_MIN_PCT,
+                        presence_min_count=LEG_POSE_PRESENCE_MIN_COUNT,
                     )
                     record_leg_pose_result(leg_pose_check)
                     if leg_pose_check["is_separable"]:
@@ -6415,6 +6551,19 @@ def main():
                     )
                     add_mode0_timing("partition", time.perf_counter() - partition_start)
                     partition_units = [(None, group_df) for group_df in partition_groups]
+
+                # clusters with meaningful leg presence that weren't split by leg pose still need a per-output leg
+                # variant, otherwise MODE 1 gives legless and leg-visible outputs the same legacy crop multiplier
+                tag_leg_variants = (
+                    leg_pose_check is not None
+                    and leg_pose_partition_groups is None
+                    and (leg_pose_check["visible_leg_pct"] >= LEG_POSE_FLOOR_PCT or leg_pose_check["visible_leg_rows"] >= LEG_POSE_PRESENCE_MIN_COUNT)
+                )
+                if tag_leg_variants and partition_units is not None:
+                    for _, unit_df in partition_units:
+                        unit_df["_leg_pose_multiplier_variant"] = leg_variant_for_subset(unit_df)
+                elif tag_leg_variants:
+                    base_file_prefix = f"{base_file_prefix}_lp{leg_variant_for_subset(df_segment)}"
 
                 if partition_units is not None:
                     for subset_idx, (subset_label, subset_df) in enumerate(partition_units, start=1):

@@ -151,6 +151,7 @@ class Encodings(Base):
     nose_pixel_x     = Column(SmallInteger)
     nose_pixel_y     = Column(SmallInteger)
     mongo_body_landmarks_norm_recalc = Column(Boolean)
+    mongo_body_landmarks_norm_recalc2 = Column(Boolean)
     
 class Clusters(Base):
     __tablename__ = 'Clusters'
