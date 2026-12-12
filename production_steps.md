@@ -24,7 +24,7 @@ At present, in Fall 2026, I am building out the main chapters, in groups of topi
 There is a bunch of preliminary stuff, and I'm not sure how much needs to be double checked
 
 0. Do I need to check whether all new seg_big have topics? (done SegmentBig Oct 8 2026)
-1. normalize all body landmarks (done SegmentBig Oct 8 2026)
+1. normalize all body landmarks (done SegmentBig Oct 8 2026 -- Dec 11 2026 wondering if need to redo for flipped? )
 2. normalize all obj bbox (done SegmentBig Oct 8 2026 -- will need to be redone on all new detections, query max detection with norm to start from)
 3. Get INCLUDE_LEG_POSE_FEATURES for arms with utilities/extract_hand_feet_locations.py (done Encodings Oct 8 2026)
 4. Assign objectsignatures. Full detailed info is in Clustering_SQL.py

@@ -14,7 +14,7 @@ from threading import Lock
 # WORKS WITH df_sorted format from make_video.py FALL 2025 !!
 
 # to use output from MODE 1 you move from /Volumes/LaCie/output_folder to /Volumes/LaCie/output_folder_tempname
-# you need cd to CSV_FOLDER and "cat */cluster_files.csv > ./combined_cluster_files.csv"
+# Set SEARCH_CSV_SUBFOLDERS to include CSVs in immediate subfolders.
 # paths in that file are hardcoded to /Volumes/LaCie/output_folder/etc/etc.jpg
 
 # if not USE_DF_SORTED then csv format should be <site_name_id>, <local_file_path> this is basic query:
@@ -40,42 +40,63 @@ sys.path.insert(1, ROOT_GITHUB)
 # import file
 
 from mp_db_io import DataIO
-IS_SSD = False  # if True it will use the SSD path, if False it will use the RAID path
 
 # Define the path to the CSV file
 # csv_file = '/Users/michaelmandiberg/Documents/projects-active/facemap_production/test_orig/df_sorted_0_ct9422.csv'
 
 VERBOSE = True
 # set origin before constructing io
-# ORIGIN_SSD = "/Volumes/OWC52/segment_images_32_sportsball"
-ORIGIN_SSD = "/Volumes/LaCie/output_folder"
-# ORIGIN_SSD = "/Volumes/RAID18/is_not_face18"
-# ORIGIN_SSD = "/Volumes/SSD4_Green/segment_images_detected_63_67"
-if not IS_SSD: ORIGIN_SSD = None
+
+############################## CONFIG START #################################
+
+#############################################################################
+IS_SSD = True  # if True it will use the ORIGIN_SSD path, if False it will use the RAID path
+USE_DF_SORTED = True  # if True it will use the df_sorted format from make_video.py, false expects output from SQL query above
+#############################################################################
+
+# 1. SOURCE OF TRUTH / which files to move
+# this can to be the folder of df_sorted csv produced by MODE 0 if moving segment_images
+# if moving output_folder 
+# CSV_FOLDER = "/Users/michaelmandiberg/Documents/projects-active/facemap_production/make_video_CSVs/SegmentHelper_Beauty/_BODY_fashion_T38headshot_oneshot" # for testing
+CSV_FOLDER = "/Volumes/LaCie/output_folder/_BODY_Thoma_Nov28"
+SEARCH_CSV_SUBFOLDERS = True  # also look one folder down, but no deeper
+
+# 2. WHERE TO FIND THE FILES
+if not IS_SSD: 
+    ORIGIN_SSD = None # if not SSD, set it to None
+else:
+    # ORIGIN_SSD = "/Volumes/OWC5/segment_images_92_headphones"
+    ORIGIN_SSD = "/Volumes/LaCie/output_folder"
+    # ORIGIN_SSD = "/Volumes/RAID18/is_not_face18"
+    # ORIGIN_SSD = "/Volumes/SSD4_Green/segment_images_detected_63_67"
 io = DataIO(IS_SSD, VERBOSE, ORIGIN_SSD)
 
-CSV_FOLDER = os.path.join(io.ROOT_DBx, "NML_transition")
-# CSV_FOLDER = "/Users/michaelmandiberg/Documents/takingstock_production/moving_objects_to_SSDs/move_this" # for testing
-CSV_FOLDER = "/Volumes/LaCie/output_folder/move"
-USE_DF_SORTED = True  # if True it will use the df_sorted format from make_video.py, false expects output from SQL query above
+# 3. WHERE TO MOVE THE FILES
+# DEST = os.path.join(io.ROOT_DBx, "NMLdeshard")
+# DEST = "/Volumes/RAID18" 
+DEST = "/Volumes/LaCie/output_folder_theoffice_final"  # for testing
+# DEST = "output_folder_gym_nov7_2026"  # for testing
+# DEST = "/Volumes/LaCie/segment_images"  # 250k for headphones
+# DEST = "/Volumes/SSD4_Green/segment_images_67_phone_undetected"  # for testing
+
+#############################################################################
+MOVE_ORIGINAL_FILE = False # CAREFUL!!!!!!!!! IF TRUE, DELETES ORIGINAL FILES
+#############################################################################
+
+############################### CONFIG END ##################################
+
+
+
 USE_RAW_PATHS = False # this skips the site_name_id and joins the ORIGIN to the filename in the CSV directly
+if USE_RAW_PATHS: ORIGIN = "segment_images_COCO" # if USE_RAW_PATHS this needs to be path to segment_images/images_*
+else: ORIGIN = None
+
 USE_HASH_FOLDERS = True  # if True it will create hash folders in the destination folder
-FROM_SSD_TO_SSD = False # overrides io settings to move from the ORIGIN_SSD to DEST 
 IS_TEST = False # this is old, does a shorter run or something. 
 TESTING_PRINT_ONLY = False # if True doesn't move, just prints what it would do
 OUTPUT_INTERVAL = 1000
 
-#############################################################################
-MOVE_ORIGINAL_FILE = True # CAREFUL!!!!!!!!! IF TRUE, DELETES ORIGINAL FILES
-#############################################################################
 
-ORIGIN = "segment_images_COCO" # if USE_RAW_PATHS this needs to be path to segment_images/images_*
-# DEST = os.path.join(io.ROOT_DBx, "NMLdeshard")
-# DEST = "/Volumes/RAID18" 
-# DEST = "/Volumes/OWC5/segment_images_newbigx"  # for testing
-DEST = "/Volumes/LaCie/output_folder_gym_nov7_2026"  # for testing
-# DEST = "/Volumes/LaCie/segment_images"  # 250k for headphones
-# DEST = "/Volumes/SSD4_Green/segment_images_67_phone_undetected"  # for testing
 if IS_TEST:
     # to run a smaller test, put a few files in the test folder
     DEST = DEST + "_test"
@@ -248,7 +269,7 @@ def worker_task(row_data):
     filepath = row[3] if USE_DF_SORTED else row[1]
     original_path = os.path.join(site_root, filepath)
     if USE_HASH_FOLDERS:
-        if FROM_SSD_TO_SSD:
+        if IS_SSD:
             original_path = os.path.join(ORIGIN_SSD, last_folder, filepath)
             destination_path = os.path.join(DEST, last_folder, filepath)
         else:
@@ -345,20 +366,34 @@ def move_files_from_csv(csv_file, start=0):
 
     print(f"Processed {submitted} files with up to {MAX_WORKERS} threads (max in-flight {MAX_IN_FLIGHT}).")
 
+def discover_csv_files(folder, search_subfolders):
+    skip_files = {
+        "meta.csv", "metas.csv", "installation.csv",
+        "leg_pose_separability_log.csv", "full_body_used_image_ids.csv",
+    }
+
+    def eligible(path):
+        return path.is_file() and path.suffix.lower() == ".csv" and path.name.lower() not in skip_files
+
+    entries = sorted(Path(folder).iterdir())
+    csv_files = [path for path in entries if eligible(path)]
+    if search_subfolders:
+        for entry in entries:
+            if entry.is_dir():
+                csv_files.extend(path for path in sorted(entry.iterdir()) if eligible(path))
+    return csv_files
+
+
 def main():
     global i
-    csv_file_list = os.listdir(CSV_FOLDER)
+    csv_file_list = discover_csv_files(CSV_FOLDER, SEARCH_CSV_SUBFOLDERS)
     if VERBOSE: 
         print(f"Found {len(csv_file_list)} CSV files in {CSV_FOLDER}")
-        print(f"this is the list {csv_file_list}")
-    for csv_file in csv_file_list:
-        skip_files = ["leg_pose_separability_log.csv", "full_body_used_image_ids.csv"]
-        if not csv_file.endswith('.csv') or csv_file in skip_files:
-            continue
-        csv_file_path = os.path.join(CSV_FOLDER, csv_file)
-        print(f"Processing CSV file: {csv_file}")
+        print(f"this is the list {[str(path) for path in csv_file_list]}")
+    for csv_file_path in csv_file_list:
+        print(f"Processing CSV file: {csv_file_path}")
         print(f"moving to {DEST}")
-        if FROM_SSD_TO_SSD:
+        if IS_SSD:
             print(f"  from SSD path: {ORIGIN_SSD}")
         i = 0
         print("Starting to move files from CSV... starting at ", START)
