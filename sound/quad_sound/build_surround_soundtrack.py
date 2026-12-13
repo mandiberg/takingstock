@@ -39,7 +39,7 @@ INPUT = io.ROOTSSD # folder that holds SOUND_FOLDER and audiopduction folders
 ######Tench's folders###########
 # INPUT = "/Volumes/LaCie/tts_sport"
 INPUT = "/Volumes/OWC4/tts_office"
-INPUT = "/Users/michaelmandiberg/Documents/projects-active/facemap_production/stub_audio_final_testing/tts_office"
+# INPUT = "/Users/michaelmandiberg/Documents/projects-active/facemap_production/stub_audio_final_testing/tts_office"
 #################################
 
 TOPIC = 0  # non-batch only: which metas_{TOPIC}.csv to mix
@@ -51,8 +51,8 @@ KEY_TOPICS = [11, 37] # The Office
 BATCH_MODE = True          # set True to process cluster folders under BATCH_FOLDER_NAME
 # Parent folder (under INPUT, or absolute) whose subfolders each contain metas.csv.
 # Example layout:
-BATCH_FOLDER_NAME = "/Volumes/LaCie/output_folder/_ARMS_Thoma_Nov26rerun_flipcrop"
-BATCH_FOLDER_NAME = "/Users/michaelmandiberg/Documents/projects-active/facemap_production/stub_audio_final_testing/output_folders"
+BATCH_FOLDER_NAME = "/Volumes/LaCie/output_folder/_ARMS_Thoma_Nov28"
+# BATCH_FOLDER_NAME = "/Users/michaelmandiberg/Documents/projects-active/facemap_production/stub_audio_final_testing/output_folders"
 
 # Optional subset: folder names under BATCH_FOLDER_NAME, or absolute cluster paths.
 # Empty list = every subfolder that contains metas.csv.
@@ -326,11 +326,17 @@ class SurroundMixer:
     FADEOUT = 7
     FADE_TIME = 1
     QUIET = .5
-    QUIET_VOL_MIN = .02
-    QUIET_VOL_MAX = .08
+    QUIET_VOL_MIN = .02 # minimum volume for quiet clips (of sin/cos period)
+    QUIET_VOL_MAX = .08 # maximum volume for quiet clips (of sin/cos period)
+    MID_VOL_MIN = .03 # minimum volume for mid clips (of sin/cos period)
+    MID_VOL_MAX = .15 # maximum volume for mid clips (of sin/cos period)
+    QUAD_VOL_MIN_BUMP = .04 # gets added to MIN for quiet/mid if QUAD
+    PERIOD_MULTIPLIER = 1.0  # controls period of the sine/cosine waves; 1.0 restores the original sine/cosine periods
+    KEY_PADDING_BEFORE = 0.3  # seconds at full volume before the first key for loud voices
+    KEY_PADDING_AFTER = 0.3  # seconds at full volume after the last key for loud voices
     QUAD_QUIET_INTERIOR = True  # False restores random adjacent-speaker pairs
-    QUAD_QUIET_GAIN = 1.35  # 1.0 disables the quad-only boost; 1.2 is about +1.6 dB
-    QUAD_LOUD_LOSS = 0.8  # 1.0 disables the quad-only loss; 0.8 is about -1.9 dB
+    QUAD_QUIET_GAIN = 1.65  # 1.0 disables the quad-only boost; 1.2 is about +1.6 dB
+    QUAD_LOUD_LOSS = 0.75  # 1.0 disables the quad-only loss; 0.8 is about -1.9 dB
     QUIET_PAD_FADE_IN = 3.0  # seconds to crossfade the tail pad into existing quiet
     QUIET_PAD_FADEOUT = 15   # per-clip fadeout, same default as scale_volume
     LOUD_ALOWED = 2
@@ -570,6 +576,9 @@ class SurroundMixer:
     def quiet_volume(self, volume):
         return volume * self.QUAD_QUIET_GAIN if self.output_mode == "quad" else volume
 
+    def min_volume(self, volume):
+        return volume + self.QUAD_VOL_MIN_BUMP if self.output_mode == "quad" else volume
+
     def scale_volume(self, row, cycler, audio_data, sample_rate):
         def is_bark_loud(row):
             # image_id = float(row['topic_fit'])  # Using topic_fit as the volume level 
@@ -592,7 +601,7 @@ class SurroundMixer:
         if volume_fit < self.QUIET:
             # vol = scale_volume_exp(volume_fit, 3)
             vol = self.quiet_volume(
-                scale_volume_linear(volume_fit, self.QUIET_VOL_MIN, self.QUIET_VOL_MAX)*cycler[0]
+                scale_volume_linear(volume_fit, self.min_volume(self.QUIET_VOL_MIN), self.QUIET_VOL_MAX)*cycler[0]
             )
             # vol = .001
         elif len(key_index)>0:
@@ -632,7 +641,7 @@ class SurroundMixer:
                 if np.max(np.abs(audio_data)) > self.QUIET: vol = vol/3
             # else: vol = .001
         else:
-            vol = scale_volume_linear(volume_fit, .04,.15)*cycler[1]
+            vol = scale_volume_linear(volume_fit, self.min_volume(self.MID_VOL_MIN), self.MID_VOL_MAX)*cycler[1]
             # if vol > .1: vol = .1
             # vol = vol*cycler[1]
             print("cylcerl vol",vol)
@@ -680,7 +689,7 @@ class SurroundMixer:
                 np.random.shuffle(order)
                 order_pos = 0
 
-            clip_vol = self.quiet_volume(np.random.uniform(self.QUIET_VOL_MIN, self.QUIET_VOL_MAX))
+            clip_vol = self.quiet_volume(np.random.uniform(self.min_volume(self.QUIET_VOL_MIN), self.QUIET_VOL_MAX))
             mono = _fadeout_mono(clip * clip_vol, self.QUIET_PAD_FADEOUT)
             gains, _anchor = self.spatial_gains("quiet")
             audio = apply_quad_gains(mono, gains)
@@ -719,8 +728,8 @@ class SurroundMixer:
     # Iterate through each row in the CSV file
     # for i, row in df.iterrows():
             # use i to create a sine wave
-            sin = np.sin(i/60)
-            cos = abs(np.cos(i/60))
+            sin = np.sin(i / (60 * self.PERIOD_MULTIPLIER))
+            cos = abs(np.cos(i / (60 * self.PERIOD_MULTIPLIER)))
             cycler = [sin,cos]
             print("Cycler:", cycler)
 
@@ -1167,8 +1176,8 @@ def calculate_fades(key_index,desc_count, audio_data, sample_rate):
         else:
             start,end=key_index[0],key_index[-1]
         # vol = scale_volume_linear(volume_fit, .3,1)
-        fadein =   start/wps
-        fadeout = (desc_count-end-1)/wps 
+        fadein = max(0, start/wps - SurroundMixer.KEY_PADDING_BEFORE)
+        fadeout = max(0, (desc_count-end-1)/wps - SurroundMixer.KEY_PADDING_AFTER)
         print(f'[calculate fades] Key index: {key_index}, Fade-in: {fadein}, Fade-out {fadeout}, wps: {wps}')
     else:
         print("[caculate fades] No key index")
@@ -1194,29 +1203,34 @@ def apply_quad_gains(mono, gains):
     return np.column_stack([mono * g for g in gains])
 
 def tag_quad_wav(path):
-    """Set the quad layout while preserving the FL FR BL BR sample order."""
+    """Stamp WAV channel_layout=quad without rematrixing.
+
+    ffmpeg's default guess for an untagged 4-channel file is 4.0 (FL FR FC BC).
+    If we only set the *output* layout to quad, ffmpeg remixes ch2 (our BL)
+    into the front as center, which makes FL/FR dominate. Declaring the input
+    as quad already keeps sample order FL FR BL BR and only writes the tag.
+    """
     ffmpeg = shutil.which("ffmpeg")
     if not ffmpeg:
-        raise FileNotFoundError(f"ffmpeg not found; quad layout was not set on {path}")
+        print("ffmpeg not found — wrote 4-channel WAV without a quad channel_layout tag")
+        return
     tmp = path + ".quadtmp.wav"
     try:
         subprocess.run(
             [
                 ffmpeg, "-y",
+                "-channel_layout", "quad",
                 "-i", path,
-                "-af", "channelmap=channel_layout=quad",
-                "-c:a", "pcm_s16le",
+                "-c", "copy",
                 tmp,
             ],
             check=True,
             capture_output=True,
-            text=True,
         )
         os.replace(tmp, path)
         print(f"Tagged quad channel_layout: {path}")
-    except subprocess.CalledProcessError as e:
-        raise RuntimeError(f"Failed to set quad layout on {path}: {e.stderr}") from e
-    finally:
+    except Exception as e:
+        print(f"ffmpeg quad tag skipped: {e}")
         if os.path.exists(tmp):
             os.remove(tmp)
 
