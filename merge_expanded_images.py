@@ -34,8 +34,8 @@ ROOT_FOLDER_PATH = '/Volumes/LaCie/'
 # if IS_CLUSTER this should be the folder holding all the cluster folders
 # if not, this should be the individual folder holding the images
 # will not accept clusterNone -- change to cluster00
-# FOLDER_NAME = "2026_November_print_production/sports"
-FOLDER_NAME = "output_folder/_BODY_Thoma"
+# FOLDER_NAME = "/Volumes/LaCie/output_folder/_ARMS_Thoma_1x1_hz"
+FOLDER_NAME = "/Volumes/LaCie/output_folder/_ARMS_fashion_T38headshot_oneshot/"
 
 # FOLDER_NAME = "/Users/michaelmandiberg/Documents/projects-active/facemap_production/_TheOffice_BaselInstall_archival/"
 if io.IS_TENCH:
@@ -44,7 +44,7 @@ if io.IS_TENCH:
 
 # iterate through folders? 
 IS_CLUSTER = True
-PARALLEL_MERGE_WORKERS = 20  # set > 1 to parallelize per-subfolder work with multiprocessing.Pool
+PARALLEL_MERGE_WORKERS = 10  # set > 1 to parallelize per-subfolder work with multiprocessing.Pool
 STILL_MERGE_MAX_IMAGES = 64
 # Stills retain the legacy pairwise behavior: unpaired images are dropped at each
 # round, so only the largest power-of-two prefix contributes to the final image.
@@ -2096,7 +2096,7 @@ def write_video(img_array, subfolder_path=None):
     if IS_VIDEO_MERGE: merge_info = f"_p{period}_st{START_MERGE}_ct{MERGE_COUNT}_fr{len(images_to_build)}"
     else: merge_info = ""
     scale_info = f"_scale_{VID_DIMS_TEST[0]}" if USE_CANONICAL_RATIOS else ""
-    cluster_info = os.path.basename(FOLDER_NAME).removeprefix("_")
+    cluster_info = os.path.basename(os.path.normpath(FOLDER_NAME)).removeprefix("_")
     cluster_no = _video_cluster_token(cluster_no)
     print(f"cluster_info: {cluster_no}")
     video_path = os.path.join(FOLDER_PATH, cluster_info+"_"+cluster_no+merge_info+scale_info+".mp4")
@@ -2565,7 +2565,7 @@ def save_installation_metas(subfolders, output_path, csv_file):
     installation_metas = pd.DataFrame(columns=["cluster_no", "hsv_no", "pose_no"])
     for subfolder_path in subfolders:
         metas_path = os.path.join(subfolder_path, "installation.csv")
-        subfolder_basename = subfolder_path.split("/")[-1]
+        subfolder_basename = os.path.basename(os.path.normpath(subfolder_path))
         if os.path.exists(metas_path):
             installation_metas_raw_df = pd.read_csv(metas_path)
             print(f"  [subfolder] {subfolder_path}")
@@ -2598,7 +2598,7 @@ def save_installation_metas(subfolders, output_path, csv_file):
     # (e.g. _scale_1080, _scale_1712, _scale_2160) when multiple runs have been done.
     video_dims = {}
     mp4_files = [f for f in os.listdir(output_path) if f.endswith(".mp4")]
-    cluster_info = os.path.basename(FOLDER_NAME).removeprefix("_")
+    cluster_info = os.path.basename(os.path.normpath(FOLDER_NAME)).removeprefix("_")
     print(f"\n[save_installation_metas] mp4 files found in output_path: {mp4_files}")
     for subfolder_path in subfolders:
         subfolder_basename = os.path.basename(os.path.normpath(subfolder_path))

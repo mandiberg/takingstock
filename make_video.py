@@ -61,13 +61,15 @@ FILTER_1x1_CROP_KEY = sys.argv[_ck_idx + 1] if _ck_idx >= 0 else None
 # SegmentHelper_name = None
 SegmentTable_name = 'SegmentBig_isface'
 # SegmentTable_name = 'SegmentBig_isnotface'
-# SegmentHelper_name = 'SegmentHelper_T45_nature'
-# SegmentHelper_name = 'SegmentHelper_T15_muscle'
-# SegmentHelper_name = 'SegmentHelper_T3_player'
-# SegmentHelper_name = 'SegmentHelper_T0_sport'
+# SegmentHelper_name = 'SegmentHelper_T25_fashion'
+# SegmentHelper_name = 'SegmentHelper_T25_finger'
+# SegmentHelper_name = 'SegmentHelper_T35_skin'
+# SegmentHelper_name = 'SegmentHelper_T38_headshot'
+SegmentHelper_name = 'SegmentHelper_T47_shirt'
+# SegmentHelper_name = 'SegmentHelper_T9_makeup'
+# SegmentHelper_name = 'SegmentHelper_Beauty'
 # SegmentHelper_name = 'SegmentHelper_TheStore'
 # SegmentHelper_name = 'SegmentHelper_TheGym'
-SegmentHelper_name = 'SegmentHelper_TheOffice'
 # SegmentHelper_name = 'None' # set below for heft keywords
 # SegmentHelper_name = None
 # this is MM specific
@@ -86,7 +88,7 @@ MAKE_CACHE_MODE = False # only make cache folders, skips dedupe and is_face test
 MODE1_ENABLE_DB_DEDUPE = True # False skips dedupe during crunch time drafts  
 SKIP_PAIRCHECK = True # True for draft mode, False does paircheck, and caches them << I don't understand, but if USE_PAINTED = True, it fails pair_check unless this is True
 START_CLUSTER = 0
-PARALLEL_WORKERS = 20  # set > 1 to parallelize per-CSV work in MODE 0 and MODE 1
+PARALLEL_WORKERS = 16  # set > 1 to parallelize per-CSV work in MODE 0 and MODE 1
 VERBOSE = True
 
 start = time.time()
@@ -125,10 +127,10 @@ CSV_FOLDER = os.path.join(io.ROOTSSD, "make_video_CSVs") # default, overridden b
 # CSV_FOLDER = "/Users/michael.mandiberg/Documents/projects-active/facemap_production/make_video_CSVs/obj_bbox_fusion128_test220K"
 CSV_MAIN_FOLDER = "/Users/michaelmandiberg/Documents/projects-active/facemap_production/make_video_CSVs/"
 # CSV_MAIN_FOLDER = "/Volumes/LaCie"
-CSV_RUN_FOLDER = "SegmentHelper_TheOffice/_BODY_Thoma_Nov28"
+CSV_RUN_FOLDER = "SegmentHelper_Beauty/_ARMS_fashion_T47_shirt_oneshot"
 ### >>> go check FULL_BODY_SWITCH, 1x1, /data manifest,  multiplier, FUSION_PAIR_DICT_DETECTIONS //  this is the folder that will be made inside CSV_MAIN_FOLDER, and is also the name of the SegmentHelper that will be used for the SQL query. It is also added to the manifest file for reference.
 # if full body, INCLUDE_LEG_POSE_FEATURES is overriden below and turned off
-FULL_BODY_CSV_RUN_FOLDER = "SegmentHelper_TheGym/_BODY_Thoma_Nov28" # canonical full_body goes here, so I don't reuse for ARMS (for 1x1 set to None)
+FULL_BODY_CSV_RUN_FOLDER = "SegmentHelper_Beauty/_BODY_fashion_T9makeup_oneshot" # canonical full_body goes here, so I don't reuse for ARMS (for 1x1 set to None)
 CSV_FOLDER = os.path.join(CSV_MAIN_FOLDER, CSV_RUN_FOLDER)
 FULL_BODY_CSV_FOLDER = os.path.join(CSV_MAIN_FOLDER, FULL_BODY_CSV_RUN_FOLDER)
 MAX_ROWS_PER_OUTPUT_CSV = 400 # for default policy this defines how the large clusters are split (using standard cl.knn clustering)
@@ -146,9 +148,6 @@ MODE0_RELATIVE_DISTANCE_BASELINE_FRACTION = 0.25 # this is the pct of the data t
 MODE0_RELATIVE_DISTANCE_MIN_FRACTION = 0.70 # doesn't consider anything before this point as a potential cut off
 MODE1_USE_TYPED_INTERMEDIATE = True
 MODE1_TYPED_STRICT = False
-# Hard cap for MODE 1 assembly rows per CSV.
-# Set to an int (e.g., 40) to force a max output size; keep as None to disable.
-CYCLE_LIMIT = None
 MODE_TYPED_SCHEMA_VERSION = "typed_intermediate_v1"
 def resolve_arms_object_fusion_folder(
     root_data_path,
@@ -237,7 +236,7 @@ MODE_CHOICE = 6
 CURRENT_MODE = MODES[MODE_CHOICE]
 
 LIMIT = 1000000 # this is the limit for the SQL query, needs to be above 150
-MODE1_MAX_ROWS_PER_CLUSTER = None # if None, no cap; otherwise process at most this many rows per cluster
+MODE1_MAX_ROWS_PER_CLUSTER = 70 # if None, no cap; otherwise process at most this many rows per cluster (sends all rows into calc multiplier)
 MODE1_MIN_CLUSTER_ROWS = 50 # skip any cluster if there are less than this number of rows
 CROP_MULTIPLIER = 5
 CANONICAL_MULT_1x1_GRID_MODE = None #"1x1_vertical"  # when not None, every image uses CANONICAL_MULT_FALLBACKS[this value] as its multiplier; None disables
@@ -369,7 +368,7 @@ elif CURRENT_MODE == 'heft_torso_keywords':
     DO_SMALL_CLUSTER_FUSION_BUCKET = False # if MULTIPOLICY is True, this controls whether clusters below the CLUSTER_MIN_HSV_OBJ threshold get put into a small cluster fusion bucket, or just skipped for fusion entirely. If False, they get skipped for fusion and go to the end of the sort. If True, they get put into a small cluster fusion bucket that gets sorted after the main fusion buckets, but before the non-fusion clusters.
     ONLY_USE_GOOD_IMAGES = False # only use images where Exclude.is_good = True. These are images that have been through manual sorting, but the cluster is huuuge.
     HSV_SOURCE_MODE = "background" # "background" or "object" or "both"
-    FULL_BODY = True # FULL_BODY_SWITCH
+    FULL_BODY = False # FULL_BODY_SWITCH
     if FULL_BODY: 
         matrix_family = "BodyPoses3D" 
         MULTIPLIER_PADDING = MULTIPLIER_PADDING+.5 # if body, add to the padding
@@ -478,7 +477,7 @@ elif CURRENT_MODE == 'heft_torso_keywords':
     FORCE_TOPIC_FIT_SCORE = True # adds topic score to csvs at the very end of linear sort
 
     if INSTALLATION_VIDEO:
-        ONE_SHOT = False # take all files, based off the very first sort order. (turn on for testing/speed)
+        ONE_SHOT = True # take all files, based off the very first sort order. (turn on for testing/speed)
         TSP_SORT = False
         CHOP_ITTER_TSP_SORT = False
         KNN_LARGE_CLUSTERS = True
@@ -486,7 +485,7 @@ elif CURRENT_MODE == 'heft_torso_keywords':
             print(f"in first condition for INSTALLATION_VIDEO: {CLUSTER_TYPE}")
             # For production, GENERATE_FUSION_PAIRS = False
             # for determining the set of pair, set to True
-            GENERATE_FUSION_PAIRS = False 
+            GENERATE_FUSION_PAIRS = True 
 
             # use this to turn on multiplier CSV creation/augmentation
             FORCE_CANONICAL_MULT_CREATION = True # GENERATE_FUSION_PAIRS = False disables canonical creation. this turns it back on. 
@@ -4788,13 +4787,6 @@ def _mode1_set_multiplier(df_segment, cluster_no, pose_no, canonical_registry, l
                 f"arms={cluster_no} object_signature={pose_no} leg_variant={normalized_leg_variant} "
                 f"mult={learned_record['multiplier']}"
             )
-            if normalized_leg_variant is not None:
-                variant_key = (int(cluster_no), int(pose_no), int(normalized_leg_variant))
-                canonical_registry[variant_key] = list(learned_record["multiplier"])
-                print(
-                    "[MODE1 MULTIPLIER TRACE] stored exact variant registry entry "
-                    f"key={variant_key} value={canonical_registry[variant_key]}"
-                )
             print(
                 "[canonical multipliers][worker] learned candidate "
                 f"arms={cluster_no} object_signature={pose_no} leg_variant={normalized_leg_variant} mult={learned_record['multiplier']}"
@@ -4854,48 +4846,6 @@ def _mode1_load_df(csv_path: str, timing: dict):
     df[columns_to_convert] = df[columns_to_convert].applymap(io.make_float)
     timing["csv_parse"] = timing.get("csv_parse", 0.0) + (time.perf_counter() - parse_start)
     return df
-
-
-def _mode1_apply_cycle_limit(df, csv_file: str, timing: dict):
-    """Apply optional hard cap to MODE 1 rows after load/dedupe and before assembly."""
-    if CYCLE_LIMIT is None:
-        return df
-
-    try:
-        limit = int(CYCLE_LIMIT)
-    except (TypeError, ValueError):
-        print(f"[MODE1 LIMIT] invalid CYCLE_LIMIT={CYCLE_LIMIT}; ignoring")
-        timing["cycle_limit_invalid"] = timing.get("cycle_limit_invalid", 0) + 1
-        return df
-
-    if limit <= 0:
-        print(f"[MODE1 LIMIT] non-positive CYCLE_LIMIT={limit}; skipping all rows for {csv_file}")
-        rows_before = int(len(df.index))
-        timing["cycle_limit_rows_before"] = timing.get("cycle_limit_rows_before", 0) + rows_before
-        timing["cycle_limit_rows_after"] = timing.get("cycle_limit_rows_after", 0)
-        timing["cycle_limit_rows_trimmed"] = timing.get("cycle_limit_rows_trimmed", 0) + rows_before
-        return df.head(0)
-
-    rows_before = int(len(df.index))
-    if rows_before <= limit:
-        return df
-
-    trim_start = time.perf_counter()
-    trimmed_df = df.head(limit).copy()
-    trim_elapsed = time.perf_counter() - trim_start
-    rows_after = int(len(trimmed_df.index))
-    rows_trimmed = rows_before - rows_after
-
-    timing["cycle_limit"] = timing.get("cycle_limit", 0.0) + trim_elapsed
-    timing["cycle_limit_rows_before"] = timing.get("cycle_limit_rows_before", 0) + rows_before
-    timing["cycle_limit_rows_after"] = timing.get("cycle_limit_rows_after", 0) + rows_after
-    timing["cycle_limit_rows_trimmed"] = timing.get("cycle_limit_rows_trimmed", 0) + rows_trimmed
-
-    print(
-        "[MODE1 LIMIT] "
-        f"applied CYCLE_LIMIT={limit} to {csv_file}: rows_before={rows_before} rows_after={rows_after}"
-    )
-    return trimmed_df
 
 
 def _mode1_recheck_is_dupe_of(db_session, df):
@@ -5107,8 +5057,6 @@ def _mode1_process_one_csv_shared(csv_file: str, cfg: dict, db_session=None) -> 
             dedupe_cluster_id=dedupe_cluster_id,
             dedupe_pose_id=dedupe_pose_id,
         )
-
-        df_sorted = _mode1_apply_cycle_limit(df_sorted, csv_file, timing)
 
         if PURGING_DUPES:
             timing["file_total"] = timing.get("file_total", 0.0) + (time.perf_counter() - file_start)
@@ -5570,11 +5518,8 @@ def main():
     def resolve_canonical_multiplier_csv_path():
         data_dir = os.path.join(os.getcwd(), "utilities", "data")
         arms_dim = globals().get("ARMS_CLUSTER_DIM", "unknown")
-        object_dim = globals().get("OBJECT_CLUSTER_DIM", "unknown")
         cluster = "BodyPoses3D" if FULL_BODY else "ArmsPoses3D"
-        if object_dim in (None, ""):
-            object_dim = "unknown"
-        filename = f"canonical_multipliers_{cluster}_{arms_dim}_ObjectFusion_{object_dim}.csv"
+        filename = f"canonical_multipliers_{cluster}_{arms_dim}_ObjectFusion.csv"
         return os.path.join(data_dir, filename)
 
     def resolve_1x1_canonical_keys_csv_path():
@@ -5634,20 +5579,34 @@ def main():
             )
             return
 
-        try:
-            canonical_df = pd.read_csv(canonical_multiplier_csv_path)
-        except Exception as load_error:
-            print(f"[canonical multipliers] failed to read {canonical_multiplier_csv_path}: {load_error}")
-            return
+        canonical_df = pd.read_csv(canonical_multiplier_csv_path)
+        required_columns = {
+            "arms_cluster_id", "object_signature_cluster_id",
+            "mult_top", "mult_right", "mult_bottom", "mult_left",
+        }
+        missing_columns = required_columns - set(canonical_df.columns)
+        if missing_columns:
+            raise ValueError(
+                f"Invalid canonical multiplier file {canonical_multiplier_csv_path}: "
+                f"missing columns {sorted(missing_columns)}"
+            )
 
         loaded_count = 0
-        for _, row in canonical_df.iterrows():
+        loaded_registry = {}
+        for row_index, row in canonical_df.iterrows():
             arms_cluster_id = normalize_cluster_token(row.get("arms_cluster_id"))
             object_signature_cluster_id = normalize_cluster_token(row.get("object_signature_cluster_id"))
             if arms_cluster_id is None or object_signature_cluster_id is None:
-                continue
+                raise ValueError(f"Invalid cluster ID in {canonical_multiplier_csv_path} row {row_index + 2}")
 
-            leg_pose_variant = normalize_leg_pose_variant(row.get("leg_pose_variant"))
+            leg_value = row.get("leg_pose_variant")
+            leg_pose_variant = normalize_leg_pose_variant(leg_value)
+            if (
+                pd.notna(leg_value)
+                and str(leg_value).strip().lower() not in ("", "none", "nan")
+                and leg_pose_variant is None
+            ):
+                raise ValueError(f"Invalid leg pose variant in {canonical_multiplier_csv_path} row {row_index + 2}")
             multiplier_values = [
                 row.get("mult_top", None),
                 row.get("mult_right", None),
@@ -5656,15 +5615,22 @@ def main():
             ]
             try:
                 parsed_values = [float(value) for value in multiplier_values]
-            except (TypeError, ValueError):
-                continue
+            except (TypeError, ValueError) as error:
+                raise ValueError(
+                    f"Invalid multiplier in {canonical_multiplier_csv_path} row {row_index + 2}"
+                ) from error
+            if not all(math.isfinite(value) for value in parsed_values):
+                raise ValueError(f"Invalid multiplier in {canonical_multiplier_csv_path} row {row_index + 2}")
 
             key = (arms_cluster_id, object_signature_cluster_id)
             if leg_pose_variant is not None:
                 key = (arms_cluster_id, object_signature_cluster_id, leg_pose_variant)
-            canonical_multiplier_registry[key] = parsed_values
+            if key in loaded_registry:
+                raise ValueError(f"Duplicate canonical multiplier key {key} in {canonical_multiplier_csv_path}")
+            loaded_registry[key] = parsed_values
             loaded_count += 1
 
+        canonical_multiplier_registry.update(loaded_registry)
         print(
             f"[canonical multipliers] loaded {loaded_count} rows from {canonical_multiplier_csv_path}"
         )

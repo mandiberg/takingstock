@@ -21,7 +21,7 @@ from pick import pick
 # go get IO class from parent folder
 # caution: path[0] is reserved for script path (or '' in REPL)
 import sys
-if sys.platform == "darwin": sys.path.insert(1, '/Users/michaelmandiberg/Documents/GitHub/facemap/')
+if sys.platform == "darwin": sys.path.insert(1, '/Users/michaelmandiberg/Documents/GitHub/takingstock/')
 elif sys.platform == "win32": sys.path.insert(1, 'C:/Users/jhash/Documents/GitHub/facemap2/')
 
 if os.path.exists('/Users/tenchc/Documents/GitHub/takingstock/'):
@@ -51,7 +51,7 @@ KEY_TOPICS = [11, 37] # The Office
 BATCH_MODE = True          # set True to process cluster folders under BATCH_FOLDER_NAME
 # Parent folder (under INPUT, or absolute) whose subfolders each contain metas.csv.
 # Example layout:
-BATCH_FOLDER_NAME = "/Volumes/LaCie/output_folder/_ARMS_Thoma_Nov28"
+BATCH_FOLDER_NAME = "/Volumes/LaCie/output_folder_theoffice_final/_BODY_Thoma_Nov28"
 # BATCH_FOLDER_NAME = "/Users/michaelmandiberg/Documents/projects-active/facemap_production/stub_audio_final_testing/output_folders"
 
 # Optional subset: folder names under BATCH_FOLDER_NAME, or absolute cluster paths.
@@ -367,7 +367,7 @@ class SurroundMixer:
         8: ["vintag", "retro", "banner", "classic", "poster", "even", "cotton", "logo", "candi", "gown"],
         9: ["makeup", "fashion", "glamour", "beauti", "model", "eleg", "hair", "hairstyl", "style", "sensual"],
         10: ["drink", "reclin", "alcohol", "refresh", "bottl", "unusu", "chocol", "wine", "bunni", "rabbit"],
-        11: ["busi", "corpor", "execut", "success", "manag", "offic", "suit", "profession", "confid", "worker"],
+        11: ["busi", "corpor", "execut", "success", "manag", "offic", "suit", "profession", "confid", "work", "career", "entrepreneur"],
         12: ["shoe", "attitud", "determin", "pride", "individu", "desir", "cross", "challeng", "club", "length"],
         13: ["shadow", "multiraci", "magic", "plastic", "surgeri", "develop", "silhouett", "author", "tech", "attack"],
         14: ["stop", "skateboard", "ecolog", "skate", "exot", "extrem", "illustr", "poverti", "forbid", "friday"],
@@ -393,7 +393,7 @@ class SurroundMixer:
         34: ["achiev", "scream", "excit", "shout", "celebr", "success", "express", "aggress", "fist", "frustrat"],
         35: ["skin", "clean", "care", "fresh", "treatment", "health", "beauti", "healthi", "clear", "perfect"],
         36: ["seat", "tie", "chair", "wooden", "floor", "barefoot", "wife", "door", "housewif", "wood"],
-        37: ["franc", "money", "win", "strip", "ball", "credit", "financ", "card", "currenc", "cash"],
+        37: ["franc", "money", "win", "strip", "ball", "credit", "financ", "card", "currenc", "cash", "euro", "dollar", "yuan", "pound"],
         38: ["headshot", "dream", "hair", "view", "candid", "real", "focus", "foreground", "look", "imagin"],
         39: ["structur", "floral", "humor", "pattern", "tongu", "rock", "gold", "welcom", "stick", "sound"],
         40: ["internet", "laptop", "technolog", "digit", "tablet", "onlin", "communic", "wireless", "connect", "busi"],
@@ -566,7 +566,7 @@ class SurroundMixer:
     def spatial_tier(self, row):
         """Match scale_volume branches: quiet / loud(keys) / mid."""
         volume_fit = float(row["topic_fit"])
-        if volume_fit < self.QUIET:
+        if volume_fit < self.quiet_threshold():
             return "quiet"
         key_index, _ = self.search_for_keys(row)
         if len(key_index) > 0:
@@ -578,6 +578,12 @@ class SurroundMixer:
 
     def min_volume(self, volume):
         return volume + self.QUAD_VOL_MIN_BUMP if self.output_mode == "quad" else volume
+
+    def quiet_threshold(self):
+        """Effective topic-fit cutoff for the quiet tier."""
+        if self.output_mode == "quad":
+            return self.QUIET - (1.5 * self.QUAD_VOL_MIN_BUMP)
+        return self.QUIET
 
     def scale_volume(self, row, cycler, audio_data, sample_rate):
         def is_bark_loud(row):
@@ -598,7 +604,7 @@ class SurroundMixer:
         # search_for_keys to see where the matching keys are
         key_index,desc_count=self.search_for_keys(row)
 
-        if volume_fit < self.QUIET:
+        if volume_fit < self.quiet_threshold():
             # vol = scale_volume_exp(volume_fit, 3)
             vol = self.quiet_volume(
                 scale_volume_linear(volume_fit, self.min_volume(self.QUIET_VOL_MIN), self.QUIET_VOL_MAX)*cycler[0]
@@ -768,7 +774,7 @@ class SurroundMixer:
                     print(f"Skipping image_id {image_id} (NaN description): no existing files to fall back to")
                     continue
                 input_file = np.random.choice(list(self.existing_files.values()))
-                if row['topic_fit'] > self.QUIET:
+                if row['topic_fit'] > self.quiet_threshold():
                     row['topic_fit'] = row['topic_fit']/2
                 print(f"is NaN assigned random file: {input_file} and topic_fit halved to {row['topic_fit']}")
             else:
@@ -829,7 +835,7 @@ class SurroundMixer:
                 if len(self.loud_counter) > self.LOUD_ALOWED*self.LOUD_RESET:
                     # reset the loud counter if it gets too long
                     self.loud_counter = []
-            if self.loud_counter and len(self.loud_counter) >= self.LOUD_ALOWED and volume_scale > self.QUIET:
+            if self.loud_counter and len(self.loud_counter) >= self.LOUD_ALOWED and volume_scale > self.quiet_threshold():
                 # audio_data_adjusted = audio_data_adjusted* (1/len(self.loud_counter))
 
 
@@ -843,7 +849,7 @@ class SurroundMixer:
                     loud_delay_duration = 2* (len(self.loud_counter)-self.LOUD_ALOWED)
                     loud_offset = (max(self.loud_counter)/self.offset) +(loud_delay_duration/self.offset)
                     print("Loud offset:", loud_offset)
-            if volume_scale > self.QUIET:
+            if volume_scale > self.quiet_threshold():
                 self.loud_counter.append(len(audio_data)/sample_rate)
                 self.channel_counter += 1
 
@@ -877,7 +883,7 @@ class SurroundMixer:
             max_end_time = max(max_end_time, end_time)
 
             # track quiet-tier (lowest volume) files so we can loop them later if needed
-            if float(row['topic_fit']) < self.QUIET:
+            if float(row['topic_fit']) < self.quiet_threshold():
                 quiet_files_used.append(input_path)
                 quiet_max_end_time = max(quiet_max_end_time, end_time)
 

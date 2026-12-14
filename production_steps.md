@@ -23,6 +23,13 @@ At present, in Fall 2026, I am building out the main chapters, in groups of topi
 
 There is a bunch of preliminary stuff, and I'm not sure how much needs to be double checked
 
+The MODE 1 canonical multiplier CSVs in `utilities/data` are shared across
+signature counts, separately for ArmsPoses3D and BodyPoses3D. Existing values
+are retained and new pose/signature/leg-variant combinations are added when
+canonical learning is enabled. Reuse
+them only while pose cluster IDs and object-signature IDs retain their meaning;
+back up the files before rebuilding either registry.
+
 0. Do I need to check whether all new seg_big have topics? (done SegmentBig Oct 8 2026)
 1. normalize all body landmarks (done SegmentBig Oct 8 2026 -- Dec 11 2026 wondering if need to redo for flipped? )
 2. normalize all obj bbox (done SegmentBig Oct 8 2026 -- will need to be redone on all new detections, query max detection with norm to start from)
