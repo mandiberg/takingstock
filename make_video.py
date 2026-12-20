@@ -62,11 +62,18 @@ FILTER_1x1_CROP_KEY = sys.argv[_ck_idx + 1] if _ck_idx >= 0 else None
 SegmentTable_name = 'SegmentBig_isface'
 # SegmentTable_name = 'SegmentBig_isnotface'
 # SegmentHelper_name = 'SegmentHelper_T25_fashion'
-# SegmentHelper_name = 'SegmentHelper_T25_finger'
+# SegmentHelper_name = 'SegmentHelper_T22_finger'
 # SegmentHelper_name = 'SegmentHelper_T35_skin'
 # SegmentHelper_name = 'SegmentHelper_T38_headshot'
-SegmentHelper_name = 'SegmentHelper_T47_shirt'
+# SegmentHelper_name = 'SegmentHelper_T47_shirt'
 # SegmentHelper_name = 'SegmentHelper_T9_makeup'
+# SegmentHelper_name = "SegmentHelper_T20_medicine"
+
+# SegmentHelper_name = "SegmentHelper_T3_player"
+# SegmentHelper_name = "SegmentHelper_T0_sport"
+# SegmentHelper_name = "SegmentHelper_T15_muscle"
+SegmentHelper_name = "SegmentHelper_T45_nature"
+
 # SegmentHelper_name = 'SegmentHelper_Beauty'
 # SegmentHelper_name = 'SegmentHelper_TheStore'
 # SegmentHelper_name = 'SegmentHelper_TheGym'
@@ -74,7 +81,7 @@ SegmentHelper_name = 'SegmentHelper_T47_shirt'
 # SegmentHelper_name = None
 # this is MM specific
 # for when I'm using files on my SSD vs RAID
-IS_SSD = True
+IS_SSD = False
 SSD_PATH = "/Volumes/Lacie/segment_images" # this controls where the source files are located, not cache files
 # SSD_PATH = "/Volumes/LaCie/segment_images_thegym"
 
@@ -88,7 +95,7 @@ MAKE_CACHE_MODE = False # only make cache folders, skips dedupe and is_face test
 MODE1_ENABLE_DB_DEDUPE = True # False skips dedupe during crunch time drafts  
 SKIP_PAIRCHECK = True # True for draft mode, False does paircheck, and caches them << I don't understand, but if USE_PAINTED = True, it fails pair_check unless this is True
 START_CLUSTER = 0
-PARALLEL_WORKERS = 16  # set > 1 to parallelize per-CSV work in MODE 0 and MODE 1
+PARALLEL_WORKERS = 10  # set > 1 to parallelize per-CSV work in MODE 0 and MODE 1
 VERBOSE = True
 
 start = time.time()
@@ -127,10 +134,10 @@ CSV_FOLDER = os.path.join(io.ROOTSSD, "make_video_CSVs") # default, overridden b
 # CSV_FOLDER = "/Users/michael.mandiberg/Documents/projects-active/facemap_production/make_video_CSVs/obj_bbox_fusion128_test220K"
 CSV_MAIN_FOLDER = "/Users/michaelmandiberg/Documents/projects-active/facemap_production/make_video_CSVs/"
 # CSV_MAIN_FOLDER = "/Volumes/LaCie"
-CSV_RUN_FOLDER = "SegmentHelper_Beauty/_ARMS_fashion_T47_shirt_oneshot"
+CSV_RUN_FOLDER = "SegmentHelper_TheGym/_BODY_T15_dec18/"
 ### >>> go check FULL_BODY_SWITCH, 1x1, /data manifest,  multiplier, FUSION_PAIR_DICT_DETECTIONS //  this is the folder that will be made inside CSV_MAIN_FOLDER, and is also the name of the SegmentHelper that will be used for the SQL query. It is also added to the manifest file for reference.
 # if full body, INCLUDE_LEG_POSE_FEATURES is overriden below and turned off
-FULL_BODY_CSV_RUN_FOLDER = "SegmentHelper_Beauty/_BODY_fashion_T9makeup_oneshot" # canonical full_body goes here, so I don't reuse for ARMS (for 1x1 set to None)
+FULL_BODY_CSV_RUN_FOLDER = "SegmentHelper_TheGym/_BODY_T15_dec18" # canonical full_body goes here, so I don't reuse for ARMS (for 1x1 set to None)
 CSV_FOLDER = os.path.join(CSV_MAIN_FOLDER, CSV_RUN_FOLDER)
 FULL_BODY_CSV_FOLDER = os.path.join(CSV_MAIN_FOLDER, FULL_BODY_CSV_RUN_FOLDER)
 MAX_ROWS_PER_OUTPUT_CSV = 400 # for default policy this defines how the large clusters are split (using standard cl.knn clustering)
@@ -236,7 +243,7 @@ MODE_CHOICE = 6
 CURRENT_MODE = MODES[MODE_CHOICE]
 
 LIMIT = 1000000 # this is the limit for the SQL query, needs to be above 150
-MODE1_MAX_ROWS_PER_CLUSTER = 70 # if None, no cap; otherwise process at most this many rows per cluster (sends all rows into calc multiplier)
+MODE1_MAX_ROWS_PER_CLUSTER = 45 # if None, no cap; otherwise process at most this many rows per cluster (sends all rows into calc multiplier)
 MODE1_MIN_CLUSTER_ROWS = 50 # skip any cluster if there are less than this number of rows
 CROP_MULTIPLIER = 5
 CANONICAL_MULT_1x1_GRID_MODE = None #"1x1_vertical"  # when not None, every image uses CANONICAL_MULT_FALLBACKS[this value] as its multiplier; None disables
@@ -368,7 +375,7 @@ elif CURRENT_MODE == 'heft_torso_keywords':
     DO_SMALL_CLUSTER_FUSION_BUCKET = False # if MULTIPOLICY is True, this controls whether clusters below the CLUSTER_MIN_HSV_OBJ threshold get put into a small cluster fusion bucket, or just skipped for fusion entirely. If False, they get skipped for fusion and go to the end of the sort. If True, they get put into a small cluster fusion bucket that gets sorted after the main fusion buckets, but before the non-fusion clusters.
     ONLY_USE_GOOD_IMAGES = False # only use images where Exclude.is_good = True. These are images that have been through manual sorting, but the cluster is huuuge.
     HSV_SOURCE_MODE = "background" # "background" or "object" or "both"
-    FULL_BODY = False # FULL_BODY_SWITCH
+    FULL_BODY = True # FULL_BODY_SWITCH
     if FULL_BODY: 
         matrix_family = "BodyPoses3D" 
         MULTIPLIER_PADDING = MULTIPLIER_PADDING+.5 # if body, add to the padding
@@ -380,7 +387,7 @@ elif CURRENT_MODE == 'heft_torso_keywords':
     TRUST_FACE_PAIR_CACHE = False # if True it will accept what is in the DB. it was acting funny, so turning off
     SKIP_FACE_PAIR_TESTING = True  # set True to skip face pair testing entirely (use with caution, may lead to poor sorting results)
 
-    FUSION_PAIR_DICT_NAME = "FUSION_PAIR_DICT_DETECTIONS_THEOFFICE"
+    FUSION_PAIR_DICT_NAME = "FUSION_PAIR_DICT_DETECTIONS_THEGYM"
 
     # # cludgy hack to get dynamic cropping for testing mar 2026    
     AUTO_EDGE_CROP = True
@@ -489,7 +496,7 @@ elif CURRENT_MODE == 'heft_torso_keywords':
 
             # use this to turn on multiplier CSV creation/augmentation
             FORCE_CANONICAL_MULT_CREATION = True # GENERATE_FUSION_PAIRS = False disables canonical creation. this turns it back on. 
-            RECALCULATE_CANONICALS = True # When this is True, and FORCE_CANONICAL_MULT_CREATION is true it ignores existing canonicals and recalcs and overwrites them
+            RECALCULATE_CANONICALS = False # When this is True, and FORCE_CANONICAL_MULT_CREATION is true it ignores existing canonicals and recalcs and overwrites them
             USE_BIIIIIG_FULL_BODY_MULTIPLIER = False # this is an override to force consistent very large expansions for making prints. it conflicts with FORCE_CANONICAL_MULT_CREATION
             # BIIIIIG_FULL_BODY_MULTIPLIER = [8, 11, 14, 11] # for mural prints
             BIIIIIG_FULL_BODY_MULTIPLIER = [4, 6, 12, 6] # for life-sized prints
@@ -4166,6 +4173,47 @@ def parse_cluster_no(this_cluster):
     print("map_images cluster_no", cluster_no)
     return cluster_no, pose_no
 
+
+def filter_mode0_fusion_pairs(
+    pairs,
+    full_body,
+    body_exclusions,
+    arms_exclusions,
+    mode,
+):
+    if mode != 0 or not isinstance(pairs, list):
+        return pairs
+
+    exclusions = body_exclusions if full_body else arms_exclusions
+    excluded_pairs = {
+        tuple(pair)
+        for pair in exclusions
+        if isinstance(pair, (list, tuple)) and len(pair) >= 2
+    }
+    filtered_pairs = []
+    for pair in pairs:
+        if not isinstance(pair, (list, tuple)) or len(pair) < 2:
+            filtered_pairs.append(pair)
+            continue
+
+        cluster_id, object_cluster = pair[:2]
+        if isinstance(object_cluster, (list, tuple)):
+            object_cluster = [
+                value for value in object_cluster
+                if (cluster_id, value) not in excluded_pairs
+            ]
+            if object_cluster:
+                updated_pair = list(pair)
+                updated_pair[1] = object_cluster
+                filtered_pairs.append(updated_pair if isinstance(pair, list) else tuple(updated_pair))
+            continue
+
+        if (cluster_id, object_cluster) not in excluded_pairs:
+            filtered_pairs.append(pair)
+
+    return filtered_pairs
+
+
 def normalize_hsv_bins(hsv_value):
     if hsv_value is None:
         return []
@@ -7003,6 +7051,30 @@ def main():
                 else: 
                     print("generate n_cluster_topics from FUSION_PAIRS,", FUSION_PAIRS)
                     n_cluster_topics = FUSION_PAIRS
+                unfiltered_fusion_pair_count = (
+                    len(n_cluster_topics) if isinstance(n_cluster_topics, list) else None
+                )
+                n_cluster_topics = filter_mode0_fusion_pairs(
+                    n_cluster_topics,
+                    FULL_BODY,
+                    FUSION_PAIR_LIST_EXCLUDE_BODY,
+                    FUSION_PAIR_LIST_EXCLUDE_ARMS,
+                    MODE,
+                )
+                if (
+                    unfiltered_fusion_pair_count is not None
+                    and len(n_cluster_topics) != unfiltered_fusion_pair_count
+                ):
+                    exclusion_list_name = (
+                        "FUSION_PAIR_LIST_EXCLUDE_BODY"
+                        if FULL_BODY
+                        else "FUSION_PAIR_LIST_EXCLUDE_ARMS"
+                    )
+                    print(
+                        f"[FUSION PAIR EXCLUDE] topic={this_topic} list={exclusion_list_name} "
+                        f"removed={unfiltered_fusion_pair_count - len(n_cluster_topics)} "
+                        f"remaining={len(n_cluster_topics)}"
+                    )
                 log_fusion_pairs_summary(
                     f"IS_HAND_POSE_FUSION and not ONLY_ONE topic={this_topic} fusion_pairs",
                     n_cluster_topics,
@@ -7078,6 +7150,26 @@ def main():
                 meta_cluster_id=None,
             ):
                 global CURRENT_HSV_CYCLE_META
+                if (
+                    IS_HAND_POSE_FUSION
+                    and not filter_mode0_fusion_pairs(
+                        [this_cluster],
+                        FULL_BODY,
+                        FUSION_PAIR_LIST_EXCLUDE_BODY,
+                        FUSION_PAIR_LIST_EXCLUDE_ARMS,
+                        MODE,
+                    )
+                ):
+                    exclusion_list_name = (
+                        "FUSION_PAIR_LIST_EXCLUDE_BODY"
+                        if FULL_BODY
+                        else "FUSION_PAIR_LIST_EXCLUDE_ARMS"
+                    )
+                    print(
+                        f"[FUSION PAIR EXCLUDE] skipping pair={this_cluster} "
+                        f"topic={this_topic} list={exclusion_list_name}"
+                    )
+                    return
                 resolved_hsv_source = hsv_source
                 effective_use_hsv = USE_HSV if use_hsv_override is None else bool(use_hsv_override)
                 if resolved_hsv_source == "object":

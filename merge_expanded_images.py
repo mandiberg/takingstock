@@ -21,7 +21,7 @@ io = DataIO()
 db = io.db
 
 MODES = ["merge_images_paris_photo", "merge_images_body_autocrop", "make_video", "make_video_smooth_osc", "make_video_smooth_linear"]
-MODE_CHOICE = 1
+MODE_CHOICE = 3
 CURRENT_MODE = MODES[MODE_CHOICE]
 
 DEBUG = False
@@ -34,8 +34,8 @@ ROOT_FOLDER_PATH = '/Volumes/LaCie/'
 # if IS_CLUSTER this should be the folder holding all the cluster folders
 # if not, this should be the individual folder holding the images
 # will not accept clusterNone -- change to cluster00
-# FOLDER_NAME = "/Volumes/LaCie/output_folder/_ARMS_Thoma_1x1_hz"
-FOLDER_NAME = "/Volumes/LaCie/output_folder/_ARMS_fashion_T38headshot_oneshot/"
+FOLDER_NAME = "/Volumes/LaCie/output_folder/_ARMS_T3_dec18_new"
+# FOLDER_NAME = "/Volumes/LaCie/output_folder/_ARMS_fashion_T9makeup_oneshot/"
 
 # FOLDER_NAME = "/Users/michaelmandiberg/Documents/projects-active/facemap_production/_TheOffice_BaselInstall_archival/"
 if io.IS_TENCH:
@@ -52,7 +52,7 @@ STILL_MERGE_MAX_IMAGES = 64
 STILL_MERGE_TEMP_DIR = None  # None uses the system temporary directory
 
 # if None, won't crop. else if int, will crop output to that count
-CROP_AFTER_COUNT = None
+CROP_AFTER_COUNT = 20
 
 # minimum-image cutoff. Set to None or 0 to disable entirely.
 # This applies to the actual mp4 build, not the GIF preview export path.

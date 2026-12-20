@@ -51,7 +51,7 @@ KEY_TOPICS = [11, 37] # The Office
 BATCH_MODE = True          # set True to process cluster folders under BATCH_FOLDER_NAME
 # Parent folder (under INPUT, or absolute) whose subfolders each contain metas.csv.
 # Example layout:
-BATCH_FOLDER_NAME = "/Volumes/LaCie/output_folder_theoffice_final/_BODY_Thoma_Nov28"
+BATCH_FOLDER_NAME = "/Volumes/LaCie/output_folder_theoffice_final/_ARMS_Thoma_Nov28"
 # BATCH_FOLDER_NAME = "/Users/michaelmandiberg/Documents/projects-active/facemap_production/stub_audio_final_testing/output_folders"
 
 # Optional subset: folder names under BATCH_FOLDER_NAME, or absolute cluster paths.

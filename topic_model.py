@@ -78,7 +78,9 @@ io.ROOT = "/Users/michaelmandiberg/Documents/GitHub/takingstock/model_files"
 # Satyam, you want to set this to False
 USE_SEGMENT = True # only used for indexing
 USE_BIGSEGMENT = True # sets declarative base object. Seem to need to be True for corpus generation. limit with ANGLE instead
-REDO_NEWBIGS = True # this is for the July 2026 reprocessing
+REDO_NEW_DATA = True # this is for the July 2026 reprocessing
+if REDO_NEW_DATA: USE_BIGSEGMENT = False # need to disable BIG to use NEW
+NEW_DATA_SEGMENT = "SegmentHelper_NoTopic_dec2026"
 # if USE_BIGSEGMENT it will use the regular segment, else it will only check the newbigs 
 # this branch queries keywords directly from the SQL data, skipping the mongo tokens which are currently absent and maybe stale
 IS_GETTYONLY = False # this is for the NOT FACE to constrain the database to only getty images for testing
@@ -89,7 +91,7 @@ VERBOSE = True
 RANDOM = False # selects random image_ids from the DB. not tested. maybe runs very slow. 
 global_counter = 0
 QUERY_LIMIT = 1000
-QUERY_START_COUNTER = 134898999 # only used in write image topics
+QUERY_START_COUNTER = 113015976 # only used in write image topics
 ANGLE = 1 # controls x/y face angle in +/-, set to 9 for building the full model, then indexed
 MIN_TOKEN_LENGTH = 2 # minimum token length for the model
 
@@ -197,9 +199,9 @@ else:
     if USE_BIGSEGMENT:
         SegmentTable = SegmentBig
         SegmentTable_name = 'SegmentBig_isface'
-    elif REDO_NEWBIGS:
+    elif REDO_NEW_DATA:
         SegmentTable = SegmentBig
-        SegmentTable_name = 'SegmentHelper_NewBig'
+        SegmentTable_name = NEW_DATA_SEGMENT
     else:
         # this is prob redundant, and could be replaced by calling the SegmentTable object from Base
         SegmentTable_name = 'SegmentOct20'
@@ -243,7 +245,7 @@ def set_query(query_start_counter=0):
     print("setting query from MODE: ",MODE)
     # mongofy, for indexing:
     FROM = SegmentTable_name
-    if not REDO_NEWBIGS:
+    if not REDO_NEW_DATA:
         SELECT = "DISTINCT(image_id),description"
         WHERE = f" {mongo_tokens} IS NOT NULL "
         WHERE += " AND face_x > -35 AND face_x < -24 AND face_y > -3 AND face_y < 3 AND face_z > -3 AND face_z < 3 "
@@ -277,7 +279,7 @@ def set_query(query_start_counter=0):
         # I'm not sure how this is different from USE_BIGSEGMENT
         WHERE = f" {mongo_tokens} = 1 AND image_id NOT IN (SELECT image_id FROM {images_topics_table})"
 
-    if REDO_NEWBIGS: WHERE += f" AND i.image_id > {query_start_counter} "
+    if REDO_NEW_DATA: WHERE += f" AND i.image_id > {query_start_counter} "
     else: WHERE += f" AND image_id > {query_start_counter} "
 
     return SELECT, FROM, WHERE, LIMIT
@@ -417,7 +419,7 @@ def write_imagetopics(resultsjson,lda_model_tfidf,dictionary,MY_STOPWORDS):
     for i,row in enumerate(resultsjson):
         if VERBOSE: print("row: ",row)
         # mongofy:
-        if REDO_NEWBIGS:
+        if REDO_NEW_DATA:
             # query keyword_text from Keywords, joined to ImagesKeywords table in SQL and get all rowswhere image_id = row["image_id"] 
             results = session.query(Keywords.keyword_text).join(ImagesKeywords).filter(ImagesKeywords.image_id == row["image_id"]).all()
             # turn results into a list of strings
@@ -431,7 +433,7 @@ def write_imagetopics(resultsjson,lda_model_tfidf,dictionary,MY_STOPWORDS):
             results = mongo_collection.find_one({"image_id": row["image_id"]})
 
         if results:
-            if REDO_NEWBIGS:
+            if REDO_NEW_DATA:
                 keyword_list = " ".join(results)
             else:
                 keyword_list=" ".join(pickle.loads(results['tokenized_keyword_list']))
